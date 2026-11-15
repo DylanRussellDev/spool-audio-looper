@@ -34,12 +34,12 @@ input {
   }
 
   &:checked {
-    background: var(--app-color-led-green-dim);
-    border-color: var(--app-color-led-green);
+    background: var(--app-color-accent-dim);
+    border-color: var(--app-color-accent);
 
     &::after {
       transform: translateX(calc(var(--toggle-switch-width) - var(--toggle-switch-height)));
-      background: var(--app-color-led-green);
+      background: var(--app-color-accent);
     }
   }
 

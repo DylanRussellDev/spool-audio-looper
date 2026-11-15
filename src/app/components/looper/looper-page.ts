@@ -11,10 +11,19 @@ import { Footswitch } from './footswitch/footswitch';
 import { InputPanel } from './input-panel/input-panel';
 import { LoopPosition } from './loop-position/loop-position';
 import { MasterReset } from './master-reset/master-reset';
+import { SettingsMenu } from './settings-menu/settings-menu';
 import { TrackVolume } from './track-volume/track-volume';
 
 @Component({
-  imports: [Footswitch, InputPanel, LoopPosition, MasterReset, NgOptimizedImage, TrackVolume],
+  imports: [
+    Footswitch,
+    InputPanel,
+    LoopPosition,
+    MasterReset,
+    NgOptimizedImage,
+    SettingsMenu,
+    TrackVolume,
+  ],
   selector: 'app-looper-page',
   styleUrl: './looper-page.scss',
   templateUrl: './looper-page.html',

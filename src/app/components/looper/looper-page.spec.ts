@@ -33,6 +33,13 @@ describe('LooperPage', () => {
     expect(logo.getAttribute('src')).toContain('logo/logo-light.png');
   });
 
+  it('puts the settings gear in the header, usable before audio starts', () => {
+    const gear = element.querySelector<HTMLButtonElement>('.header app-settings-menu button')!;
+
+    expect(gear.getAttribute('aria-label')).toBe('Display settings');
+    expect(gear.disabled).toBe(false);
+  });
+
   it('asks for a gesture to start audio', () => {
     const button = element.querySelector<HTMLButtonElement>('.start-button')!;
     button.click();

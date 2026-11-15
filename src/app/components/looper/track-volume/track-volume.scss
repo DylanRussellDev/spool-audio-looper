@@ -44,7 +44,7 @@ $start: -135deg;
   border-radius: 50%;
   background: conic-gradient(
     from $start,
-    var(--app-color-led-green) calc(var(--knob-value) * #{$sweep}),
+    var(--app-color-accent) calc(var(--knob-value) * #{$sweep}),
     #2a2e33 0 $sweep,
     transparent 0
   );

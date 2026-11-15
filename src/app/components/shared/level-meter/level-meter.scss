@@ -52,7 +52,7 @@ meter {
   }
 
   &::-webkit-meter-optimum-value {
-    background: var(--app-color-led-green);
+    background: var(--app-color-accent);
   }
 
   &::-webkit-meter-suboptimum-value {

@@ -1,0 +1,38 @@
+<button
+  type="button"
+  class="gear-button"
+  popovertarget="settings-menu"
+  aria-label="Display settings"
+  title="Display settings"
+>
+  <!-- Eight dashes round a ring make the teeth. -->
+  <svg class="gear" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="8.5" stroke-width="3" stroke-dasharray="3.338 3.338" />
+    <circle cx="12" cy="12" r="5.5" stroke-width="3" />
+  </svg>
+</button>
+
+<div id="settings-menu" class="menu" popover>
+  <fieldset class="accent-field">
+    <legend>Accent color</legend>
+    <div class="swatches">
+      @for (option of accentColors; track option.id) {
+        <label class="swatch">
+          <input
+            type="radio"
+            name="accent-color"
+            [value]="option.id"
+            [checked]="option.id === currentAccentId()"
+            (change)="selectAccent(option.id)"
+          />
+          <span
+            class="swatch-color"
+            aria-hidden="true"
+            [style.background-color]="option.color"
+          ></span>
+          {{ option.label }}
+        </label>
+      }
+    </div>
+  </fieldset>
+</div>

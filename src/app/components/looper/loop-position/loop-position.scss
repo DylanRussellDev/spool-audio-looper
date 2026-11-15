@@ -31,7 +31,7 @@ circle {
 
 // A dash as long as the circle (pathLength 1), pulled back by the part still to come.
 .sweep {
-  stroke: var(--app-color-led-green);
+  stroke: var(--app-color-accent);
   stroke-dasharray: 1;
   opacity: 0;
 

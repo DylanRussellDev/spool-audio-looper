@@ -1,6 +1,8 @@
-import { DOCUMENT, Service, inject, signal } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 
 import { INPUT_PANEL_STORAGE_KEY } from '@resources/constants/input-panel';
+
+import { PreferenceStorage } from './preference-storage';
 
 /**
  * Whether the Input section is collapsed to its compact strip. Shared by the panel's
@@ -9,49 +11,26 @@ import { INPUT_PANEL_STORAGE_KEY } from '@resources/constants/input-panel';
  */
 @Service()
 export class InputPanelLayout {
+  /* --- INJECTIONS --- */
+
+  private readonly _storage = inject(PreferenceStorage);
+
   /* --- STATE & COMPUTED VARIABLES --- */
 
   public get isCollapsed() {
     return this._isCollapsed.asReadonly();
   }
 
-  // Out of order: _isCollapsed reads this while the class is constructed.
-  private readonly _storage = this._getStorage();
-
-  private readonly _isCollapsed = signal(this._read());
+  private readonly _isCollapsed = signal(this._storage.read(INPUT_PANEL_STORAGE_KEY) === 'true');
 
   /* --- PUBLIC METHODS --- */
 
   public setCollapsed(isCollapsed: boolean): void {
     this._isCollapsed.set(isCollapsed);
-    try {
-      this._storage?.setItem(INPUT_PANEL_STORAGE_KEY, String(isCollapsed));
-    } catch {
-      // Storage can be full or blocked; the choice then lasts until reload.
-    }
+    this._storage.write(INPUT_PANEL_STORAGE_KEY, String(isCollapsed));
   }
 
   public toggle(): void {
     this.setCollapsed(!this._isCollapsed());
-  }
-
-  /* --- PRIVATE METHODS --- */
-
-  private _getStorage(): Storage | undefined {
-    const view = inject(DOCUMENT).defaultView;
-    // Even reading localStorage throws when the browser blocks site data.
-    try {
-      return view?.localStorage;
-    } catch {
-      return undefined;
-    }
-  }
-
-  private _read(): boolean {
-    try {
-      return this._storage?.getItem(INPUT_PANEL_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
   }
 }

@@ -54,8 +54,8 @@
   }
 
   &[data-state='playing'] {
-    --footswitch-led: var(--app-color-led-green);
-    --footswitch-glow: rgb(52 199 89 / 50%);
+    --footswitch-led: var(--app-color-accent);
+    --footswitch-glow: color-mix(in srgb, var(--app-color-accent) 50%, transparent);
   }
 
   &[data-state='overdubbing'] {
@@ -69,7 +69,7 @@
 
   // Dim: the track has audio but isn't playing.
   &[data-state='stopped'] {
-    --footswitch-led: var(--app-color-led-green-dim);
+    --footswitch-led: var(--app-color-accent-dim);
   }
 }
 

@@ -15,6 +15,7 @@
       <p class="tagline">4-track loop station</p>
     </div>
     <app-master-reset class="reset" [disabled]="!isAudioRunning()" (confirmed)="resetAll()" />
+    <app-settings-menu />
   </header>
 
   @if (!isAudioRunning()) {

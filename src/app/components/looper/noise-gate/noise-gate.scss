@@ -45,7 +45,7 @@ output {
 .detection-status {
   margin: 0;
   font-size: 0.875rem;
-  color: var(--app-color-led-green);
+  color: var(--app-color-accent);
 
   &.is-error {
     color: var(--app-color-error);
