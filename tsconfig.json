@@ -15,14 +15,11 @@
     "noUncheckedIndexedAccess": true,
     "allowUnreachableCode": false,
     "paths": {
-      "@core/*": [
-        "./src/app/core/*"
+      "@components/*": [
+        "./src/app/components/*"
       ],
-      "@features/*": [
-        "./src/app/features/*"
-      ],
-      "@shared/*": [
-        "./src/app/shared/*"
+      "@resources/*": [
+        "./src/app/resources/*"
       ]
     }
   },

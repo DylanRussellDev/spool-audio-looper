@@ -1,0 +1,120 @@
+import { Component, computed, inject } from '@angular/core';
+
+import { FootswitchAction } from '@resources/models/track';
+import { AudioEngine } from '@resources/services/audio-engine';
+import { InputPanelLayout } from '@resources/services/input-panel-layout';
+import { LooperStore } from '@resources/services/looper-store';
+import { ShortcutKeys } from '@resources/services/shortcut-keys';
+
+import { Footswitch } from './footswitch/footswitch';
+import { InputPanel } from './input-panel/input-panel';
+import { LoopPosition } from './loop-position/loop-position';
+import { MasterReset } from './master-reset/master-reset';
+import { TrackVolume } from './track-volume/track-volume';
+
+@Component({
+  imports: [Footswitch, InputPanel, LoopPosition, MasterReset, TrackVolume],
+  selector: 'app-looper-page',
+  styleUrl: './looper-page.scss',
+  templateUrl: './looper-page.html',
+  host: {
+    '(document:keydown)': 'handleShortcut($event)',
+  },
+})
+export class LooperPage {
+  /* --- INJECTIONS --- */
+
+  private readonly _engine = inject(AudioEngine);
+  private readonly _inputPanelLayout = inject(InputPanelLayout);
+  private readonly _shortcutKeys = inject(ShortcutKeys);
+  private readonly _store = inject(LooperStore);
+
+  /* --- STATE & COMPUTED VARIABLES --- */
+
+  // While suspended the audio clock is frozen, so nothing could be scheduled in time.
+  protected readonly areFootswitchesDisabled = computed(
+    () => !this.isAudioRunning() || this.isSuspended() || this._engine.isMeasuring(),
+  );
+
+  protected readonly areLoopsMuted = this._store.areLoopsMuted;
+  protected readonly canRedo = this._store.canRedo;
+  protected readonly canUndo = this._store.canUndo;
+
+  protected readonly historyTargetLabel = computed(() => {
+    const trackId = this.lastTouchedTrackId();
+    return trackId === null ? 'Touch a track to select it' : `Acts on Track ${trackId}`;
+  });
+
+  protected readonly isAudioRunning = computed(() => this._engine.status() === 'running');
+  protected readonly isAudioStarting = computed(() => this._engine.status() === 'starting');
+  protected readonly isSuspended = this._engine.isSuspended;
+  protected readonly lastTouchedTrackId = this._store.lastTouchedTrackId;
+  protected readonly notice = this._store.notice;
+
+  protected readonly startButtonLabel = computed(() =>
+    this.isAudioStarting() ? 'Starting…' : 'Enable audio',
+  );
+
+  protected readonly tracks = this._store.tracks;
+
+  /* --- PROTECTED METHODS --- */
+
+  /** Z, Y, M and I; the footswitches handle their own number keys. */
+  protected handleShortcut(event: KeyboardEvent): void {
+    if (event.repeat || !this._shortcutKeys.isShortcutKeyEvent(event)) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    // Showing or hiding settings is layout only, so it works before audio starts too.
+    if (key === 'i') {
+      this._inputPanelLayout.toggle();
+      return;
+    }
+    if (!this.isAudioRunning()) {
+      return;
+    }
+    switch (key) {
+      case 'z':
+        this.undo();
+        break;
+      case 'y':
+        this.redo();
+        break;
+      case 'm':
+        this.toggleMuteAll();
+        break;
+    }
+  }
+
+  protected pressFootswitch(trackId: number, action: FootswitchAction): void {
+    this._store.pressFootswitch(trackId, action);
+  }
+
+  protected redo(): void {
+    this._store.redo();
+  }
+
+  protected resetAll(): void {
+    this._store.resetAll();
+  }
+
+  protected resumeAudio(): void {
+    void this._engine.resumeAudio();
+  }
+
+  protected setTrackVolume(trackId: number, volume: number): void {
+    this._store.setTrackVolume(trackId, volume);
+  }
+
+  protected startAudio(): void {
+    void this._engine.start();
+  }
+
+  protected toggleMuteAll(): void {
+    this._store.toggleMuteAll();
+  }
+
+  protected undo(): void {
+    this._store.undo();
+  }
+}
