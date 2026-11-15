@@ -1,7 +1,17 @@
 <main class="pedal">
   <header class="header">
     <div class="brand">
-      <h1>Looper</h1>
+      <!-- The logo is the page heading; its alt text gives the heading its name. -->
+      <h1>
+        <img
+          class="logo"
+          ngSrc="logo/logo-light.png"
+          alt="Looper"
+          width="547"
+          height="319"
+          priority
+        />
+      </h1>
       <p class="tagline">4-track loop station</p>
     </div>
     <app-master-reset class="reset" [disabled]="!isAudioRunning()" (confirmed)="resetAll()" />

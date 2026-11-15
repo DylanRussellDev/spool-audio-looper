@@ -1,3 +1,4 @@
+import { NgOptimizedImage } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 
 import { FootswitchAction } from '@resources/models/track';
@@ -13,7 +14,7 @@ import { MasterReset } from './master-reset/master-reset';
 import { TrackVolume } from './track-volume/track-volume';
 
 @Component({
-  imports: [Footswitch, InputPanel, LoopPosition, MasterReset, TrackVolume],
+  imports: [Footswitch, InputPanel, LoopPosition, MasterReset, NgOptimizedImage, TrackVolume],
   selector: 'app-looper-page',
   styleUrl: './looper-page.scss',
   templateUrl: './looper-page.html',

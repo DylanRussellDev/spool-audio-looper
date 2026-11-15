@@ -26,6 +26,13 @@ describe('LooperPage', () => {
     await fixture.whenStable();
   });
 
+  it('shows the logo as the page heading, named Looper', () => {
+    const logo = element.querySelector<HTMLImageElement>('h1 img')!;
+
+    expect(logo.alt).toBe('Looper');
+    expect(logo.getAttribute('src')).toContain('logo/logo-light.png');
+  });
+
   it('asks for a gesture to start audio', () => {
     const button = element.querySelector<HTMLButtonElement>('.start-button')!;
     button.click();
