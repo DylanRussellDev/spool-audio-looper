@@ -29,17 +29,18 @@ export class Pedal {
   readonly gateThreshold: Locator;
   readonly detectNoiseButton: Locator;
   readonly noiseDetectionStatus: Locator;
-  readonly collapseButton: Locator;
+  readonly setupButton: Locator;
+  readonly setupDialog: Locator;
   readonly muteButton: Locator;
 
   constructor(readonly page: Page) {
     this.enableAudioButton = page.getByRole('button', { name: 'Enable audio' });
     this.masterResetButton = page.locator('.master-reset');
-    this.alert = page.getByRole('alert');
+    this.alert = page.locator('app-alerts .error');
     this.notice = page.locator('.notice');
     this.inputDevice = page.getByLabel('Input device');
     this.inputMeter = page.locator('meter');
-    this.latencyOffset = page.getByLabel('Latency compensation (ms)');
+    this.latencyOffset = page.locator('#latency-offset');
     this.undoButton = page.getByRole('button', { name: 'Undo', exact: true });
     this.redoButton = page.getByRole('button', { name: 'Redo', exact: true });
     this.historyTarget = page.locator('.history-target');
@@ -47,11 +48,17 @@ export class Pedal {
     this.calibrationStatus = page.locator('.calibration-status');
     this.loopPosition = page.locator('app-loop-position');
     this.suspendedAlert = page.locator('.suspended');
-    this.gateThreshold = page.getByLabel('Noise gate');
+    this.gateThreshold = page.locator('#gate-threshold');
     this.detectNoiseButton = page.locator('.detect-button');
     this.noiseDetectionStatus = page.locator('.detection-status');
-    this.collapseButton = page.locator('.collapse-button');
+    this.setupButton = page.locator('.setup-button');
+    this.setupDialog = page.getByRole('dialog', { name: 'Setup' });
     this.muteButton = page.locator('.mute-button');
+  }
+
+  /** The label of a track's volume knob, which shows its percentage. */
+  volumeLabel(trackId: number): Locator {
+    return this.page.locator(`label[for="track-volume-${trackId}"]`);
   }
 
   volume(trackId: number): Locator {
@@ -98,6 +105,18 @@ export class Pedal {
         }),
       durationMs,
     );
+  }
+
+  /** Opens Setup, where the noise gate and latency settings live. */
+  async openSetup(): Promise<void> {
+    await this.setupButton.click();
+    await expect(this.setupDialog).toBeVisible();
+  }
+
+  /** Closes Setup with its Close button; the pedal behind it is inert until then. */
+  async closeSetup(): Promise<void> {
+    await this.setupDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(this.setupDialog).toBeHidden();
   }
 
   async tap(trackId: number): Promise<void> {

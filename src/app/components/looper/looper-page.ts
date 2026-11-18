@@ -1,28 +1,33 @@
 import { NgOptimizedImage } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 
+import { InfoTip } from '@components/shared/info-tip/info-tip';
+import { Knob } from '@components/shared/knob/knob';
 import { FootswitchAction } from '@resources/models/track';
 import { AudioEngine } from '@resources/services/audio-engine';
-import { InputPanelLayout } from '@resources/services/input-panel-layout';
 import { LooperStore } from '@resources/services/looper-store';
 import { ShortcutKeys } from '@resources/services/shortcut-keys';
 
+import { Alerts } from './alerts/alerts';
 import { Footswitch } from './footswitch/footswitch';
 import { InputPanel } from './input-panel/input-panel';
 import { LoopPosition } from './loop-position/loop-position';
 import { MasterReset } from './master-reset/master-reset';
 import { SettingsMenu } from './settings-menu/settings-menu';
-import { TrackVolume } from './track-volume/track-volume';
+import { SetupDialog } from './setup-dialog/setup-dialog';
 
 @Component({
   imports: [
+    Alerts,
     Footswitch,
+    InfoTip,
     InputPanel,
+    Knob,
     LoopPosition,
     MasterReset,
     NgOptimizedImage,
     SettingsMenu,
-    TrackVolume,
+    SetupDialog,
   ],
   selector: 'app-looper-page',
   styleUrl: './looper-page.scss',
@@ -35,9 +40,12 @@ export class LooperPage {
   /* --- INJECTIONS --- */
 
   private readonly _engine = inject(AudioEngine);
-  private readonly _inputPanelLayout = inject(InputPanelLayout);
   private readonly _shortcutKeys = inject(ShortcutKeys);
   private readonly _store = inject(LooperStore);
+
+  /* --- QUERIES --- */
+
+  private readonly _setupDialog = viewChild.required(SetupDialog);
 
   /* --- STATE & COMPUTED VARIABLES --- */
 
@@ -56,31 +64,25 @@ export class LooperPage {
   });
 
   protected readonly isAudioRunning = computed(() => this._engine.status() === 'running');
-  protected readonly isAudioStarting = computed(() => this._engine.status() === 'starting');
   protected readonly isSuspended = this._engine.isSuspended;
   protected readonly lastTouchedTrackId = this._store.lastTouchedTrackId;
   protected readonly notice = this._store.notice;
-
-  protected readonly startButtonLabel = computed(() =>
-    this.isAudioStarting() ? 'Starting…' : 'Enable audio',
-  );
-
   protected readonly tracks = this._store.tracks;
 
   /* --- PROTECTED METHODS --- */
 
   /** Z, Y, M and I; the footswitches handle their own number keys. */
   protected handleShortcut(event: KeyboardEvent): void {
-    if (event.repeat || !this._shortcutKeys.isShortcutKeyEvent(event)) {
+    if (event.repeat || !this._shortcutKeys.isPlainKeyEvent(event)) {
       return;
     }
     const key = event.key.toLowerCase();
-    // Showing or hiding settings is layout only, so it works before audio starts too.
+    // I opens and closes Setup, so it works inside the dialog and before audio starts.
     if (key === 'i') {
-      this._inputPanelLayout.toggle();
+      this._setupDialog().toggle();
       return;
     }
-    if (!this.isAudioRunning()) {
+    if (!this.isAudioRunning() || !this._shortcutKeys.isShortcutKeyEvent(event)) {
       return;
     }
     switch (key) {
@@ -96,6 +98,10 @@ export class LooperPage {
     }
   }
 
+  protected openSetup(): void {
+    this._setupDialog().open();
+  }
+
   protected pressFootswitch(trackId: number, action: FootswitchAction): void {
     this._store.pressFootswitch(trackId, action);
   }
@@ -108,16 +114,8 @@ export class LooperPage {
     this._store.resetAll();
   }
 
-  protected resumeAudio(): void {
-    void this._engine.resumeAudio();
-  }
-
   protected setTrackVolume(trackId: number, volume: number): void {
     this._store.setTrackVolume(trackId, volume);
-  }
-
-  protected startAudio(): void {
-    void this._engine.start();
   }
 
   protected toggleMuteAll(): void {

@@ -1,0 +1,69 @@
+<dialog
+  #dialog
+  class="dialog"
+  aria-labelledby="setup-heading"
+  (cancel)="handleCancel($event)"
+  (close)="handleClose()"
+>
+  <div class="head">
+    <h2 id="setup-heading">Setup</h2>
+    <button type="button" class="close-button" (click)="close()">Close</button>
+  </div>
+
+  <app-noise-gate />
+
+  <div class="setting">
+    <div class="setting-head">
+      <label for="latency-offset">Latency compensation (ms)</label>
+      <app-info-tip tipId="latency-offset-help" label="About latency compensation">
+        Shifts new recordings earlier so they line up with what you heard. If overdubs sound late,
+        raise this.
+        @if (reportedOutputLatencyMs() !== null) {
+          The browser reports {{ reportedOutputLatencyMs() }} ms of output latency; your input adds
+          more.
+        }
+      </app-info-tip>
+    </div>
+    <div class="setting-actions">
+      <input
+        #latencyInput
+        id="latency-offset"
+        type="number"
+        min="0"
+        [max]="maxLatencyOffsetMs"
+        step="1"
+        inputmode="numeric"
+        [value]="latencyOffsetMs()"
+        [disabled]="!isRunning() || isCalibrating()"
+        (change)="setLatencyOffset(latencyInput.valueAsNumber)"
+      />
+      <button
+        type="button"
+        class="action-button calibrate-button"
+        aria-describedby="calibration-blocked"
+        [class.is-active]="isCalibrating()"
+        [disabled]="!canCalibrate()"
+        (click)="toggleCalibration()"
+      >
+        {{ calibrationButtonLabel() }}
+      </button>
+      <app-info-tip tipId="calibration-help" label="About Calibrate">
+        Measures the latency for you: plays six clicks and listens for them on the input. Connect
+        your interface's output to its input with a cable, or put the mic near the speakers. Loops
+        are muted while it runs; Esc cancels.
+      </app-info-tip>
+    </div>
+    <p id="calibration-blocked" class="setting-note">{{ calibrationBlockedReason() }}</p>
+    <p
+      class="setting-status calibration-status"
+      role="status"
+      [class.is-error]="isCalibrationFailed()"
+    >
+      {{ calibrationMessage() }}
+    </p>
+  </div>
+
+  @if (!isRunning()) {
+    <p class="setting-note">Enable audio to change these settings.</p>
+  }
+</dialog>

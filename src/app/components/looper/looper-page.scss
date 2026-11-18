@@ -1,13 +1,13 @@
 :host {
   display: block;
-  padding: 2rem 1rem;
+  padding: 1.25rem 1rem;
 }
 
 // Brushed-metal enclosure.
 .pedal {
   display: grid;
-  gap: 1.5rem;
-  max-inline-size: 56rem;
+  gap: 1.25rem;
+  max-inline-size: 72rem;
   margin-inline: auto;
   padding: 1.75rem;
   border-radius: 1.25rem;
@@ -18,6 +18,10 @@
   box-shadow:
     0 20px 40px rgb(0 0 0 / 60%),
     inset 0 1px 0 rgb(255 255 255 / 12%);
+
+  @media (width < 36rem) {
+    padding: 1.75rem 1rem 1rem;
+  }
 }
 
 // Corner screws, like a real enclosure's lid.
@@ -48,68 +52,103 @@
 }
 
 .header {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.75rem;
+  gap: 1rem;
   padding-block-end: 1rem;
   border-block-end: 1px solid rgb(0 0 0 / 45%);
   box-shadow: 0 1px 0 rgb(255 255 255 / 6%);
-
-  .reset {
-    margin-inline-start: auto;
-  }
 
   h1 {
     margin: 0;
     line-height: 0;
   }
+
+  // Narrow windows: brand and buttons share the first row, the input strip goes below.
+  @media (width < 62rem) {
+    grid-template-columns: auto auto;
+
+    .input {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+
+  // Phone widths: one column, the buttons wrapping under the brand.
+  @media (width < 36rem) {
+    grid-template-columns: minmax(0, 1fr);
+
+    .input {
+      grid-row: 3;
+    }
+
+    .header-actions {
+      justify-content: start;
+    }
+  }
+}
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.bar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--app-color-border);
+  background: var(--app-color-inset);
+  color: var(--app-color-text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 70%);
 }
 
 .brand {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .logo {
   display: block;
-  block-size: 3.5rem;
+  block-size: 3rem;
   inline-size: auto;
 }
 
 .tagline {
   margin: 0;
-  font-size: 0.875rem;
+  max-inline-size: 6rem;
+  font-size: 0.8125rem;
+  line-height: 1.2;
   letter-spacing: 0.06em;
   color: var(--app-color-text-muted);
 }
 
-.suspended {
+// Loop controls on the left, the four channels beside them.
+.stage {
   display: grid;
-  gap: 0.5rem;
-  justify-items: start;
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--app-color-warning);
-  color: var(--app-color-warning);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1.5rem;
 
-  &:empty {
-    display: none;
-  }
-
-  p {
-    margin: 0;
+  @media (width < 48rem) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 0.75rem 1rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
   border-radius: 0.75rem;
   background: rgb(0 0 0 / 18%);
 }
@@ -128,46 +167,6 @@ kbd {
   text-align: center;
 }
 
-.shortcuts {
-  margin: 0;
-  text-align: center;
-  font-size: 0.8125rem;
-  color: var(--app-color-text-muted);
-}
-
-.start {
-  display: grid;
-  gap: 0.75rem;
-  justify-items: start;
-  padding: 1.25rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--app-color-border);
-
-  h2,
-  p {
-    margin: 0;
-  }
-
-  h2 {
-    font-size: 1.125rem;
-  }
-}
-
-.start-button {
-  padding: 0.75rem 1.5rem;
-  font-weight: 700;
-  border-radius: 0.5rem;
-  border: none;
-  color: var(--app-color-on-led);
-  background: var(--app-color-accent);
-  cursor: pointer;
-
-  &:disabled {
-    cursor: progress;
-    opacity: 0.7;
-  }
-}
-
 .notice {
   margin: 0;
   color: var(--app-color-warning);
@@ -175,13 +174,6 @@ kbd {
   &:empty {
     display: none;
   }
-}
-
-.history {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
 }
 
 .control-button {
@@ -219,6 +211,11 @@ kbd {
   }
 }
 
+.history {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .history-target {
   margin: 0;
   font-size: 0.875rem;
@@ -228,13 +225,34 @@ kbd {
 .tracks {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 2rem;
-  padding-block: 1rem 0.5rem;
+  justify-content: space-around;
+  gap: 1.5rem;
 }
 
 .channel {
   display: grid;
   justify-items: center;
   gap: 1.25rem;
+}
+
+.help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--app-color-text-muted);
+
+  p {
+    margin: 0;
+  }
+}
+
+.shortcut-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

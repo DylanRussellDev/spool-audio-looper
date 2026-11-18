@@ -1,13 +1,7 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { AUDIO_ERROR_MESSAGES } from '@resources/constants/audio-error';
-import { CALIBRATION_FAILURE_MESSAGES } from '@resources/constants/latency-calibration';
-import { NOISE_DETECTION_FAILURE_MESSAGES } from '@resources/constants/noise-gate';
-import { CalibrationError } from '@resources/models/latency-calibration';
-import { NoiseDetectionError } from '@resources/models/noise-gate';
 import { FakeAudioEngine } from '@resources/services/audio-engine.testing';
-import { LooperStore } from '@resources/services/looper-store';
 
 import { InputPanel } from './input-panel';
 
@@ -16,8 +10,9 @@ describe('InputPanel', () => {
   let fixture: ComponentFixture<InputPanel>;
   let element: HTMLElement;
 
+  const getGain = () => element.querySelector<HTMLInputElement>('#input-gain')!;
+
   beforeEach(async () => {
-    localStorage.clear();
     engine = new FakeAudioEngine();
     engine.inputDevices.set([
       { deviceId: 'interface', label: 'Focusrite USB Audio' },
@@ -40,6 +35,7 @@ describe('InputPanel', () => {
 
     expect(select.options).toHaveLength(2);
     expect(select.value).toBe('interface');
+    expect(element.querySelector('label[for="input-device"]')!.textContent).toBe('Input device');
   });
 
   it('switches device when a new one is chosen', () => {
@@ -50,31 +46,32 @@ describe('InputPanel', () => {
     expect(engine.selectDevice).toHaveBeenCalledWith('laptop');
   });
 
-  it('disables the controls until audio is running', async () => {
+  it('offers Enable audio instead of the controls until audio runs', async () => {
     engine.status.set('idle');
     await fixture.whenStable();
 
-    expect(element.querySelector<HTMLSelectElement>('#input-device')!.disabled).toBe(true);
-    expect(element.querySelector<HTMLInputElement>('#input-gain')!.disabled).toBe(true);
+    const button = element.querySelector<HTMLButtonElement>('.start-button')!;
+    expect(button.textContent).toContain('Enable audio');
+    expect(element.querySelector('#input-device')).toBeNull();
+
+    button.click();
+    expect(engine.start).toHaveBeenCalledOnce();
+
+    engine.status.set('starting');
+    await fixture.whenStable();
+    expect(button.textContent).toContain('Starting');
+    expect(button.disabled).toBe(true);
   });
 
-  it('shows the error message with a retry when the input is missing', async () => {
-    engine.error.set('permission-denied');
-    engine.isInputConnected.set(false);
-    await fixture.whenStable();
+  it('turns the gain with a knob that goes up to 200%', () => {
+    const gain = getGain();
+    expect(gain.max).toBe('2');
+    expect(element.querySelector('label[for="input-gain"]')!.textContent).toContain('Gain');
 
-    const alert = element.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toContain(AUDIO_ERROR_MESSAGES['permission-denied']);
+    gain.value = '1.5';
+    gain.dispatchEvent(new Event('input'));
 
-    alert.querySelector('button')!.click();
-    expect(engine.reconnectInput).toHaveBeenCalledOnce();
-  });
-
-  it('warns about feedback when a built-in mic is selected', async () => {
-    engine.isBuiltInMicSelected.set(true);
-    await fixture.whenStable();
-
-    expect(element.textContent).toContain('Built-in microphone selected');
+    expect(engine.setInputGain).toHaveBeenCalledWith(1.5);
   });
 
   it('forwards the monitor toggle to the engine', () => {
@@ -82,65 +79,6 @@ describe('InputPanel', () => {
     toggle.click();
 
     expect(engine.setMonitorEnabled).toHaveBeenCalledWith(false);
-  });
-
-  describe('collapsing', () => {
-    const getButton = () => element.querySelector<HTMLButtonElement>('.collapse-button')!;
-    const getSettings = () => element.querySelector<HTMLElement>('#input-panel-settings')!;
-    const getCollapsedStatus = () => element.querySelector('.collapsed-status')!;
-
-    async function collapse(): Promise<void> {
-      getButton().click();
-      await fixture.whenStable();
-    }
-
-    it('starts expanded, with the button controlling the settings', () => {
-      expect(getButton().getAttribute('aria-expanded')).toBe('true');
-      expect(getButton().getAttribute('aria-controls')).toBe('input-panel-settings');
-      expect(getSettings().inert).toBe(false);
-    });
-
-    it('hides the settings but keeps the meter and monitor toggle', async () => {
-      await collapse();
-
-      expect(getButton().getAttribute('aria-expanded')).toBe('false');
-      expect(getSettings().inert).toBe(true);
-      expect(getSettings().classList).toContain('is-collapsed');
-      expect(getSettings().querySelector('#input-device')).not.toBeNull();
-      expect(getSettings().querySelector('meter')).toBeNull();
-      expect(getSettings().querySelector('input[role="switch"]')).toBeNull();
-      expect(element.querySelector('meter')).not.toBeNull();
-
-      await collapse();
-      expect(getSettings().inert).toBe(false);
-    });
-
-    it('still shows errors while collapsed', async () => {
-      await collapse();
-      engine.error.set('device-unplugged');
-      engine.isInputConnected.set(false);
-      await fixture.whenStable();
-
-      const alert = element.querySelector('[role="alert"]')!;
-      expect(getSettings().contains(alert)).toBe(false);
-      expect(alert.textContent).toContain(AUDIO_ERROR_MESSAGES['device-unplugged']);
-    });
-
-    it('shows measurement progress and results under the strip while collapsed', async () => {
-      expect(getCollapsedStatus().textContent!.trim()).toBe('');
-      await collapse();
-
-      engine.calibrateLatency.mockResolvedValueOnce(23);
-      element.querySelector<HTMLButtonElement>('.calibrate-button')!.click();
-      await fixture.whenStable();
-      expect(getCollapsedStatus().textContent).toContain('Measured 23 ms round trip');
-
-      engine.detectNoise.mockRejectedValueOnce(new NoiseDetectionError('too-loud'));
-      element.querySelector<HTMLButtonElement>('.detect-button')!.click();
-      await fixture.whenStable();
-      const error = getCollapsedStatus().querySelector('.is-error')!;
-      expect(error.textContent).toContain(NOISE_DETECTION_FAILURE_MESSAGES['too-loud']);
-    });
   });
 
   describe('noise gate', () => {
@@ -168,53 +106,11 @@ describe('InputPanel', () => {
       expect(element.querySelector('meter')!.classList).toContain('is-dimmed');
     });
 
-    it('locks the gain and calibration while detecting noise', async () => {
+    it('locks the gain while detecting noise', async () => {
       engine.isDetectingNoise.set(true);
       await fixture.whenStable();
 
-      expect(element.querySelector<HTMLInputElement>('#input-gain')!.disabled).toBe(true);
-      expect(element.querySelector<HTMLButtonElement>('.calibrate-button')!.disabled).toBe(true);
-    });
-  });
-
-  describe('latency calibration', () => {
-    const getButton = () => element.querySelector<HTMLButtonElement>('.calibrate-button')!;
-    const getStatus = () => element.querySelector('.calibration-status')!.textContent!.trim();
-
-    it('measures, applies, and reports the latency', async () => {
-      engine.calibrateLatency.mockResolvedValueOnce(23);
-      getButton().click();
-      await fixture.whenStable();
-
-      expect(engine.calibrateLatency).toHaveBeenCalledOnce();
-      expect(getStatus()).toBe('Measured 23 ms round trip and applied it.');
-    });
-
-    it('explains a failed calibration', async () => {
-      engine.calibrateLatency.mockRejectedValueOnce(new CalibrationError('no-signal'));
-      getButton().click();
-      await fixture.whenStable();
-
-      expect(getStatus()).toBe(CALIBRATION_FAILURE_MESSAGES['no-signal']);
-    });
-
-    it('turns into a cancel button while running, and Esc cancels too', async () => {
-      engine.isCalibrating.set(true);
-      await fixture.whenStable();
-      expect(getButton().textContent).toContain('Cancel calibration');
-
-      getButton().click();
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-
-      expect(engine.cancelCalibration).toHaveBeenCalledTimes(2);
-    });
-
-    it('waits for recording to finish', async () => {
-      TestBed.inject(LooperStore).tapTrack(1);
-      await fixture.whenStable();
-
-      expect(getButton().disabled).toBe(true);
-      expect(element.textContent).toContain('Finish recording to calibrate.');
+      expect(getGain().disabled).toBe(true);
     });
   });
 });

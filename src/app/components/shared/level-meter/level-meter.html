@@ -1,4 +1,4 @@
-<span class="label" [id]="labelId">{{ label() }}</span>
+<span class="label" [id]="labelId" [class.visually-hidden]="!isLabelVisible()">{{ label() }}</span>
 <div class="row">
   <div class="scale">
     <meter

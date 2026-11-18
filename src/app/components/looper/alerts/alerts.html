@@ -1,0 +1,22 @@
+<div class="message suspended" role="alert">
+  @if (isSuspended()) {
+    <p>Audio was paused by the browser or your system. Your loops are kept.</p>
+    <button type="button" class="retry" (click)="resumeAudio()">Resume audio</button>
+  }
+</div>
+
+<div class="message error" role="alert">
+  @if (errorMessage()) {
+    <p>{{ errorMessage() }}</p>
+    @if (canRetryInput()) {
+      <button type="button" class="retry" (click)="retryInput()">Try again</button>
+    }
+  }
+</div>
+
+@if (isBuiltInMicSelected()) {
+  <p class="message warning">
+    Built-in mic: Monitor is off so your speakers don't feed back. Use headphones before turning it
+    on.
+  </p>
+}

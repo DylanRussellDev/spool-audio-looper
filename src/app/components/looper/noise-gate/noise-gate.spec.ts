@@ -82,16 +82,15 @@ describe('NoiseGate', () => {
     expect(element.querySelector('.detection-status')!.classList).toContain('is-error');
   });
 
-  it('turns into a cancel button while listening, locks the slider, and Esc cancels too', async () => {
+  it('turns into a cancel button while listening and locks the slider', async () => {
     engine.isDetectingNoise.set(true);
     await fixture.whenStable();
     expect(getButton().textContent).toContain('Cancel detection');
     expect(getSlider().disabled).toBe(true);
 
     getButton().click();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
-    expect(engine.cancelNoiseDetection).toHaveBeenCalledTimes(2);
+    expect(engine.cancelNoiseDetection).toHaveBeenCalledOnce();
   });
 
   it('waits for calibration and recording to finish', async () => {

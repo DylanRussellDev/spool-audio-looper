@@ -1,16 +1,16 @@
-<div class="knob-well" [class.is-disabled]="disabled()" [style.--knob-value]="volume()">
+<div class="knob-well" [class.is-disabled]="disabled()" [style.--knob-value]="turn()">
   <input
     #slider
     class="knob-input"
     type="range"
     min="0"
-    max="1"
-    step="0.01"
+    [max]="max()"
+    [step]="step"
     [id]="inputId()"
-    [value]="volume()"
-    [attr.aria-valuetext]="volumePercent() + '%'"
+    [value]="value()"
+    [attr.aria-valuetext]="valuePercent() + '%'"
     [disabled]="disabled()"
-    (input)="setVolume(slider.valueAsNumber)"
+    (input)="setValue(slider.valueAsNumber)"
     (pointerdown)="startDrag($event)"
     (pointermove)="drag($event)"
     (pointerup)="endDrag()"
@@ -20,6 +20,6 @@
   <span class="knob" aria-hidden="true"><span class="pointer"></span></span>
 </div>
 <label [for]="inputId()">
-  Volume <span class="visually-hidden">track {{ trackId() }}</span>
-  <output [for]="inputId()">{{ volumePercent() }}%</output>
+  <ng-content />
+  <output [for]="inputId()">{{ valuePercent() }}%</output>
 </label>

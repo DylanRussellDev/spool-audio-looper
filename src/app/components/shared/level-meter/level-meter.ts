@@ -16,6 +16,10 @@ export class LevelMeter {
   /** Fades the bar, e.g. while a gate is holding the signal back. */
   public readonly isDimmed = input(false);
 
+  /** False keeps the label for screen readers only, for a compact strip where the bar speaks
+   * for itself. */
+  public readonly isLabelVisible = input(true);
+
   public readonly label = input.required<string>();
 
   /** Position of a threshold line, 0..1, or null for none. Visual only: the control that

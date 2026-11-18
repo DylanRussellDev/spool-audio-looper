@@ -70,7 +70,7 @@ describe('LooperPage', () => {
 
   it('shows four footswitches, each with a volume control', () => {
     expect(element.querySelectorAll('app-footswitch')).toHaveLength(4);
-    expect(element.querySelectorAll('app-track-volume input[type="range"]')).toHaveLength(4);
+    expect(element.querySelectorAll('.tracks app-knob input[type="range"]')).toHaveLength(4);
   });
 
   it('marks the touched track as selected for undo and redo', async () => {
@@ -154,18 +154,35 @@ describe('LooperPage', () => {
       expect(engine.areLoopsMuted()).toBe(false);
     });
 
-    it('shows and hides the input settings with I, even before audio starts', async () => {
+    it('opens and closes Setup with I, even before audio starts', async () => {
       engine.status.set('idle');
-      const button = () => element.querySelector('.collapse-button')!;
+      await fixture.whenStable();
+      const dialog = element.querySelector('dialog')!;
 
       pressKey('i');
-      await fixture.whenStable();
-      expect(button().getAttribute('aria-expanded')).toBe('false');
+      expect(dialog.open).toBe(true);
 
-      pressKey('I');
+      // Typing in a field inside Setup doesn't close it, but I elsewhere in it does.
       pressKey('i', element.querySelector('#latency-offset')!);
-      await fixture.whenStable();
-      expect(button().getAttribute('aria-expanded')).toBe('true');
+      expect(dialog.open).toBe(true);
+      pressKey('I', dialog);
+      expect(dialog.open).toBe(false);
+    });
+
+    it('opens Setup from its header button', () => {
+      element.querySelector<HTMLButtonElement>('.setup-button')!.click();
+
+      expect(element.querySelector('dialog')!.open).toBe(true);
+    });
+
+    it('ignores track shortcuts while Setup is open', () => {
+      const store = TestBed.inject(LooperStore);
+      const tapTrack = vi.spyOn(store, 'tapTrack');
+
+      pressKey('i');
+      pressKey('1', element.querySelector('dialog')!);
+
+      expect(tapTrack).not.toHaveBeenCalled();
     });
 
     it('gives each footswitch its number key', () => {

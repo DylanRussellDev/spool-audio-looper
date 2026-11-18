@@ -125,7 +125,7 @@ test.describe('undo and redo', () => {
 test.describe('mix and latency', () => {
   test('sets a per-track volume, kept on clear and reset by Master Reset', async () => {
     await pedal.volume(1).fill('0.4');
-    await expect(pedal.page.locator('app-track-volume').first()).toContainText('40%');
+    await expect(pedal.volumeLabel(1)).toContainText('40%');
 
     await pedal.hold(1);
     await expect(pedal.volume(1)).toHaveValue('0.4');
@@ -136,9 +136,11 @@ test.describe('mix and latency', () => {
   });
 
   test('keeps compensated recordings on the loop timeline', async () => {
+    await pedal.openSetup();
     await pedal.latencyOffset.fill('120');
     await pedal.latencyOffset.blur();
     await expect(pedal.latencyOffset).toHaveValue('120');
+    await pedal.closeSetup();
 
     await pedal.tap(2);
     await pedal.expectState(2, 'playing', MASTER_LOOP_MS * 5);
@@ -149,11 +151,14 @@ test.describe('mix and latency', () => {
   });
 
   test('keeps the latency offset through Master Reset', async () => {
+    await pedal.openSetup();
     await pedal.latencyOffset.fill('45');
     await pedal.latencyOffset.blur();
+    await pedal.closeSetup();
 
     await pedal.masterResetButton.click();
     await pedal.masterResetButton.click();
+    await pedal.openSetup();
 
     await expect(pedal.latencyOffset).toHaveValue('45');
   });

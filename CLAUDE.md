@@ -52,7 +52,6 @@ GitHub `DylanRussellDev/spool-audio-looper` (MIT).
     `audio-engine.testing.ts` holds `FakeAudioEngine` (signal-backed, `vi.fn`), with statics
     `createProvider(engine)`, `createFakeAudioBuffer()` and `createControlledTake()`.
   - `looper-store.ts`: track state machine, master loop, layers, undo/redo, notices.
-  - `input-panel-layout.ts`: the Input panel's collapse state (saved).
   - `accent-color.ts`: the accent colour (saved); sets `--app-color-accent` and
     `--app-color-accent-dim` on `:root`. Injected by `provideAppInitializer` so it applies
     before the first render.
@@ -63,11 +62,17 @@ GitHub `DylanRussellDev/spool-audio-looper` (MIT).
 - `public/worklets/recorder-processor.js`: the AudioWorklet. Meters the input, applies the
   noise gate, keeps a 1 s history ring, and records takes into pooled chunks sent as
   transferables.
-- `components/looper/`: `looper-page` (layout, Z/Y/M/I shortcuts, Mute all, suspended
-  banner), `input-panel`, `noise-gate`, `footswitch` (+ `footswitch-gesture.ts`, a
-  per-instance class), `track-volume` (knob), `loop-position` (ring), `master-reset`,
-  `settings-menu` (header gear, native popover, accent colour).
-- `components/shared/`: `level-meter`, `toggle-switch`.
+- `components/looper/`: `looper-page` (one-screen layout: header bar, stage, help line;
+  Z/Y/M/I shortcuts, Mute all), `input-panel` (the header strip: Enable audio, or device,
+  meter, gain knob, Monitor), `alerts` (message line under the header: suspended, audio
+  error, built-in mic warning), `setup-dialog` (modal `<dialog>`: noise gate and latency
+  calibration), `noise-gate` (inside Setup), `footswitch` (+ `footswitch-gesture.ts`, a
+  per-instance class), `loop-position` (ring), `master-reset`, `settings-menu` (header gear,
+  native popover, accent colour).
+- `components/shared/`: `level-meter`, `toggle-switch`, `knob` (track volume and input gain;
+  label projected, `max` input, `size` regular/small), `info-tip` ("i" button opening a
+  native popover with help text).
+- `src/test-setup.ts`: Vitest setup file; polyfills `<dialog>` methods, which jsdom lacks.
 - `src/styles/_tokens.scss`: SASS palette mapped to `--app-color-*` properties.
 - e2e: `e2e/support/pedal.ts` (page helper) and `e2e/support/audio-probe.ts` (init script:
   records playback starts, simulates unplug and suspend, a `loopbackLatencyMs` cable, and a
@@ -97,8 +102,16 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
   `isMeasuring` blocks the footswitches and forces the loop bus to 0, then restores it.
 - **Mute all (M):** mutes the loop bus only; loops keep running so unmuting is in time.
   Recording still works while muted. Master Reset or clearing every track unmutes. Not saved.
-- **Input panel (I):** Settings collapses device, gain, gate, latency and calibrate (`inert`
-  after a 200 ms slide). Meter, Monitor, errors and measurement status stay visible. Saved.
+- **Layout:** the whole pedal fits one desktop screen. Everyday controls (device, meter, gain,
+  Monitor) live in the header; rarely changed ones (gate, latency, calibrate) in Setup. Long
+  explanations sit behind info-tip popovers, not inline text. The running input strip is one
+  row (about 52 px): the meter's "Input level" label is visually hidden (`isLabelVisible`),
+  and the small knob puts its label beside it.
+- **Setup (I):** a modal `<dialog>`; the I key or the header button opens and closes it,
+  even before audio starts. `toggle()` reads the native `open` state because the `close`
+  event fires a moment after Esc. Esc during a measurement cancels it and keeps Setup open;
+  closing Setup cancels any measurement. Track keys (Z/Y/M/1–4) are ignored while it's open
+  (`ShortcutKeys.isShortcutKeyEvent` excludes `dialog[open]`; `isPlainKeyEvent` doesn't).
 - **Monitor:** off by default for built-in mics (a label heuristic).
 - **Accent colour:** green (default), teal, blue, purple, pink, yellow. No red or orange:
   they mean Recording and Overdubbing. Each passes 4.5:1 as text on `#34383d`. Saved.
@@ -116,11 +129,14 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 - The simulated loopback in e2e can read about 3 ms long (one render quantum); the test
   allows 120–124 ms.
 - The built-in preview browser can't grant microphone access, so the user tests real audio.
+- In e2e, open Setup (`pedal.openSetup()`) before using the gate or latency controls, and
+  close it before touching the pedal: the modal makes everything behind it inert.
 - No Python or ImageMagick on this machine for images; PowerShell `System.Drawing` works.
 
 ## Known limits / open items
 
 - Not done yet from angular-context.md: autoCsp with Trusted Types, AXE checks in e2e.
-- Audio settings other than the collapse state and accent colour reset on reload.
+- Audio settings reset on reload; only the accent colour is saved. (The old
+  `looper.inputPanelCollapsed` storage key is no longer read.)
 - No cap on the first recording's length (about 11 MB per minute).
 - The meter floor is −60 dB, so gate markers below that sit at the left edge.

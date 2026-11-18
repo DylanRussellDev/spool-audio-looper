@@ -1,4 +1,4 @@
-// The knob turns through 270 degrees, from seven o'clock (silent) to five o'clock (full).
+// The knob turns through 270 degrees, from seven o'clock (minimum) to five o'clock (maximum).
 $sweep: 270deg;
 $start: -135deg;
 
@@ -8,12 +8,31 @@ $start: -135deg;
   gap: 0.375rem;
 }
 
+// The compact knob sits in a row, its label beside it rather than under it.
+:host(.is-small) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  label {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.2;
+  }
+}
+
 .knob-well {
   --knob-value: 1;
 
   position: relative;
   inline-size: 4.5rem;
   block-size: 4.5rem;
+
+  // The compact knob for the top bar: same drawing, scaled down.
+  :host(.is-small) & {
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+  }
 
   &.is-disabled {
     opacity: 0.55;
@@ -54,6 +73,11 @@ $start: -135deg;
 .knob {
   position: absolute;
   inset: 0.5625rem;
+
+  :host(.is-small) & {
+    inset: 0.375rem;
+  }
+
   border-radius: 50%;
   border: 1px solid #0b0c0d;
   background:
@@ -73,6 +97,12 @@ $start: -135deg;
   inline-size: 0.1875rem;
   block-size: 0.875rem;
   border-radius: 0.125rem;
+
+  :host(.is-small) & {
+    inset-block-start: 0.1875rem;
+    block-size: 0.5rem;
+  }
+
   translate: -50% 0;
   background: var(--app-color-text);
 }

@@ -15,13 +15,16 @@ test.describe('noise gate', () => {
   test.beforeEach(async ({ page }) => {
     pedal = await Pedal.open(page, { syntheticInputDb: NOISE_DB });
     await pedal.enableAudio();
+    await pedal.openSetup();
   });
 
   test('silences noise below the threshold and lets playing through', async () => {
     expect(await pedal.getOutputPeak(200)).toBeGreaterThan(0.002);
 
     await pedal.gateThreshold.fill('-44');
-    await expect(pedal.page.locator('label[for="gate-threshold"]')).toContainText('−44 dB');
+    await expect(pedal.page.locator('.setting-head output[for="gate-threshold"]')).toContainText(
+      '−44 dB',
+    );
     await expect(pedal.inputMeter).toHaveClass(/is-dimmed/);
     await pedal.page.waitForTimeout(GATE_SETTLE_MS);
     expect(await pedal.getOutputPeak(300)).toBeLessThan(SILENT_PEAK);
@@ -34,6 +37,7 @@ test.describe('noise gate', () => {
 
   test('keeps matching the noise when the input gain changes', async () => {
     await pedal.gateThreshold.fill('-44');
+    await pedal.closeSetup();
     await pedal.page.getByLabel('Input gain').fill('2');
     await pedal.page.waitForTimeout(GATE_SETTLE_MS);
 

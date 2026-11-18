@@ -1,0 +1,50 @@
+:host {
+  display: contents;
+}
+
+.dialog {
+  inline-size: min(28rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border-radius: 0.875rem;
+  border: 1px solid var(--app-color-border);
+  background: linear-gradient(
+    180deg,
+    var(--app-color-enclosure-top),
+    var(--app-color-enclosure-bottom)
+  );
+  color: var(--app-color-text);
+  box-shadow: 0 24px 48px rgb(0 0 0 / 70%);
+
+  &[open] {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 55%);
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.125rem;
+  }
+}
+
+.close-button {
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--app-color-border);
+  background: transparent;
+  color: var(--app-color-text);
+}
+
+input[type='number'] {
+  inline-size: 6rem;
+}

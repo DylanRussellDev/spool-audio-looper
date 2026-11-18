@@ -53,6 +53,7 @@ test.describe('keyboard shortcuts', () => {
   });
 
   test('leaves keys alone while typing in a field', async () => {
+    await pedal.openSetup();
     await pedal.latencyOffset.fill('');
     await pedal.latencyOffset.pressSequentially('12');
 
@@ -100,7 +101,7 @@ test.describe('pedal controls', () => {
     await pedal.page.mouse.up();
 
     await expect(knob).toHaveValue('0.5');
-    await expect(pedal.page.locator('app-track-volume').first()).toContainText('50%');
+    await expect(pedal.volumeLabel(1)).toContainText('50%');
     await expect(knob).toBeFocused();
   });
 
@@ -128,6 +129,7 @@ test.describe('latency calibration', () => {
   test('measures the round trip through a loopback and applies it', async ({ page }) => {
     const pedal = await Pedal.open(page, { loopbackLatencyMs: 120 });
     await pedal.enableAudio();
+    await pedal.openSetup();
 
     await pedal.calibrateButton.click();
     await expect(pedal.calibrateButton).toHaveText('Cancel calibration');
@@ -146,6 +148,7 @@ test.describe('latency calibration', () => {
   test('can be cancelled with Esc, leaving the setting alone', async ({ page }) => {
     const pedal = await Pedal.open(page, { loopbackLatencyMs: 120 });
     await pedal.enableAudio();
+    await pedal.openSetup();
     await pedal.latencyOffset.fill('45');
     await pedal.latencyOffset.blur();
 

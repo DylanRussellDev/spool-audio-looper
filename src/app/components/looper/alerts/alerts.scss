@@ -1,0 +1,38 @@
+:host {
+  display: grid;
+  gap: 0.5rem;
+
+  &:not(:has(.message:not(:empty))) {
+    display: none;
+  }
+}
+
+// One line each, with its action at the end.
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  border: 1px solid currentcolor;
+  font-size: 0.875rem;
+
+  &:empty {
+    display: none;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.suspended,
+.warning {
+  color: var(--app-color-warning);
+}
+
+.error {
+  color: var(--app-color-error);
+}

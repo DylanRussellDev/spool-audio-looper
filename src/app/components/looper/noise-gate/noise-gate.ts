@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 
+import { InfoTip } from '@components/shared/info-tip/info-tip';
 import {
   DETECTING_MESSAGE,
   GATE_MAX_THRESHOLD_DB,
@@ -12,14 +13,12 @@ import { AudioEngine } from '@resources/services/audio-engine';
 import { Decibels } from '@resources/services/decibels';
 import { LooperStore } from '@resources/services/looper-store';
 
+/** The gate threshold slider and Detect noise. Esc is handled by the Setup dialog. */
 @Component({
-  imports: [],
+  imports: [InfoTip],
   selector: 'app-noise-gate',
   styleUrl: './noise-gate.scss',
   templateUrl: './noise-gate.html',
-  host: {
-    '(document:keydown.escape)': 'cancelDetection()',
-  },
 })
 export class NoiseGate {
   /* --- INJECTIONS --- */
@@ -29,11 +28,6 @@ export class NoiseGate {
   private readonly _store = inject(LooperStore);
 
   /* --- STATE & COMPUTED VARIABLES --- */
-
-  /** Read by the Input panel, which repeats it while its settings are collapsed. */
-  public readonly detectionMessage = signal('');
-
-  public readonly isDetectionFailed = signal(false);
 
   protected readonly canDetect = computed(
     () =>
@@ -61,8 +55,10 @@ export class NoiseGate {
     return this._store.isAnyTrackCapturing() ? 'Finish recording to detect noise.' : '';
   });
 
+  protected readonly detectionMessage = signal('');
   protected readonly detectionSeconds = NOISE_DETECTION_SECONDS;
   protected readonly isDetecting = this._engine.isDetectingNoise;
+  protected readonly isDetectionFailed = signal(false);
   protected readonly isRunning = computed(() => this._engine.status() === 'running');
 
   protected readonly isSliderDisabled = computed(

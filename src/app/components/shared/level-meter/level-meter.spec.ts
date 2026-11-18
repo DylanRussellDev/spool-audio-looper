@@ -28,6 +28,17 @@ describe('LevelMeter', () => {
     expect(element.querySelector(`#${labelId}`)!.textContent).toContain('Input level');
   });
 
+  it('can keep its label for screen readers only', async () => {
+    const label = element.querySelector('.label')!;
+    expect(label.classList).not.toContain('visually-hidden');
+
+    fixture.componentRef.setInput('isLabelVisible', false);
+    await fixture.whenStable();
+
+    expect(label.classList).toContain('visually-hidden');
+    expect(label.textContent).toContain('Input level');
+  });
+
   it('draws no threshold line unless given one', async () => {
     expect(element.querySelector('.marker')).toBeNull();
 
