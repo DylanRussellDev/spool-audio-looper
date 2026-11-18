@@ -4,6 +4,6 @@ import { LooperPage } from '@components/looper/looper-page';
 
 export const routes: Routes = [
   // The looper is the landing page, so it is loaded eagerly.
-  { path: '', component: LooperPage, title: 'Looper' },
+  { path: '', component: LooperPage, title: 'Spool' },
   { path: '**', redirectTo: '' },
 ];

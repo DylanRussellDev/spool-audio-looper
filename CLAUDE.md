@@ -1,6 +1,6 @@
-# Looper
+# Spool (spool-audio-looper)
 
-A browser 4-track guitar loop pedal: Angular 22, Web Audio and an AudioWorklet. Desktop
+Spool is a browser 4-track guitar loop pedal: Angular 22, Web Audio and an AudioWorklet. Desktop
 Chrome and Edge only. Out of scope: effects, BPM, saving or exporting loops, MIDI, mobile.
 
 - Coding standards: `angular-context.md` (imported below; it applies in full).
@@ -25,7 +25,7 @@ would otherwise have to rediscover. Don't log feature history here; git has that
 | Formatting     | `npx prettier --check "src/**/*.{ts,html,scss}" "e2e/**/*.ts" "public/**/*.js"` |
 
 All of these must pass with no errors or warnings before work is done. Git: `main` on
-GitHub `DylanRussellDev/looper` (MIT).
+GitHub `DylanRussellDev/spool-audio-looper` (MIT).
 
 ## Working with the user
 
@@ -103,7 +103,7 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 - **Accent colour:** green (default), teal, blue, purple, pink, yellow. No red or orange:
   they mean Recording and Overdubbing. Each passes 4.5:1 as text on `#34383d`. Saved.
 - **Logo:** the `<h1>` is the reel icon `public/logo/logo-icon.png` (238×235, alt
-  "Looper"), cut from a dark JPG by unblending the glow into transparency. The favicon is
+  "Spool"; the tab title is "Spool" too), cut from a dark JPG by unblending the glow into transparency. The favicon is
   that icon on a transparent square (16/32/48/64 px). The older wordmark PNGs are still in
   `public/logo/` but unused.
 

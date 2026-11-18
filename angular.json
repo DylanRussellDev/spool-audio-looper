@@ -9,7 +9,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "looper": {
+    "spool-audio-looper": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -85,10 +85,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "looper:build:production"
+              "buildTarget": "spool-audio-looper:build:production"
             },
             "development": {
-              "buildTarget": "looper:build:development"
+              "buildTarget": "spool-audio-looper:build:development"
             }
           },
           "defaultConfiguration": "development"

@@ -1,4 +1,7 @@
-# Looper
+# Spool
+
+Spool (`spool-audio-looper`) is a browser 4-track guitar loop pedal built with Angular 22 and
+the Web Audio API. It runs in desktop Chrome and Edge.
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.0.6.
 

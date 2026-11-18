@@ -26,10 +26,10 @@ describe('LooperPage', () => {
     await fixture.whenStable();
   });
 
-  it('shows the logo as the page heading, named Looper', () => {
+  it('shows the logo as the page heading, named Spool', () => {
     const logo = element.querySelector<HTMLImageElement>('h1 img')!;
 
-    expect(logo.alt).toBe('Looper');
+    expect(logo.alt).toBe('Spool');
     expect(logo.getAttribute('src')).toContain('logo/logo-icon.png');
   });
 
