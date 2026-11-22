@@ -30,7 +30,7 @@ describe('LooperPage', () => {
     const logo = element.querySelector<HTMLImageElement>('h1 img')!;
 
     expect(logo.alt).toBe('Spool');
-    expect(logo.getAttribute('src')).toContain('logo/logo-icon.png');
+    expect(logo.getAttribute('src')).toContain('assets/images/logo-icon.webp');
   });
 
   it('puts the settings gear in the header, usable before audio starts', () => {
