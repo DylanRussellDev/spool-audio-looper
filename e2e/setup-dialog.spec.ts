@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal } from './support/pedal';
+import { expect, test } from './support/test';
 
 test.describe('Setup dialog', () => {
   let pedal: Pedal;

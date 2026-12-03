@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal, getLoopPhase } from './support/pedal';
+import { expect, test } from './support/test';
 
 const MASTER_LOOP_MS = 800;
 // Longer than the 350 ms double-tap window, so consecutive taps count separately.

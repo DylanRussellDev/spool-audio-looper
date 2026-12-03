@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal } from './support/pedal';
+import { expect, test } from './support/test';
 
 // The loop is a -30 dB tone (about 0.03 at its peak); silence is far below that.
 const SILENT_PEAK = 0.001;

@@ -2,6 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!--
+      Content Security Policy. Scripts load only from this origin: no inline scripts, no eval.
+      Trusted Types makes the browser refuse plain strings at script and HTML sinks; only
+      Angular's own policies may create those values. Styles allow 'unsafe-inline' because
+      Angular injects component styles as <style> elements. Critical-CSS inlining is off in
+      angular.json because it adds an inline script this policy would block. Header-only
+      protections (frame-ancestors, HSTS, ...) must come from the host: see CLAUDE.md.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; require-trusted-types-for 'script'; trusted-types angular angular#bundler"
+    />
     <title>Spool</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

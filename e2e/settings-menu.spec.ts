@@ -1,6 +1,7 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
 
 import { Pedal } from './support/pedal';
+import { expect, test } from './support/test';
 
 test.describe('accent colour setting', () => {
   const getAccentColor = (page: Page) =>
