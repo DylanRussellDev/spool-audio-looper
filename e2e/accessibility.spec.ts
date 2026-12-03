@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal } from './support/pedal';
+import { expect, test } from './support/test';
 
 // Longer than the app's 350 ms double-tap window, so the next tap on a track is a new tap.
 const TAP_GAP_MS = 450;

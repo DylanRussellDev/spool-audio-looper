@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal } from './support/pedal';
+import { expect, test } from './support/test';
 
 // Longer than the 350 ms double-tap window, so consecutive presses count separately.
 const TAP_GAP_MS = 450;

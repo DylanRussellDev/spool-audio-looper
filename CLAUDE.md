@@ -83,7 +83,9 @@ date); repo admins can bypass. Renaming that job breaks the ruleset, so update b
   screen state: before audio, track states, Mute/Master Reset armed, Setup and each info-tip,
   measuring, settings menu, every accent colour, error/suspended/notice messages) and `e2e/support/audio-probe.ts` (init script:
   records playback starts, simulates unplug and suspend, a `loopbackLatencyMs` cable, and a
-  `syntheticInputDb` tone with `setInputLevel` and `getOutputPeak`).
+  `syntheticInputDb` tone with `setInputLevel` and `getOutputPeak`). Specs import `test` and
+  `expect` from `e2e/support/test.ts`, whose auto fixture fails any test during which the page
+  reports a CSP or Trusted Types violation.
 
 ### Signal flow
 
@@ -122,6 +124,11 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 - **Monitor:** off by default for built-in mics (a label heuristic).
 - **Accent colour:** green (default), teal, blue, purple, pink, yellow. No red or orange:
   they mean Recording and Overdubbing. Each passes 4.5:1 as text on `#34383d`. Saved.
+- **Security policy:** a hand-written CSP `<meta>` in `src/index.html` (not `autoCsp`, whose
+  loader Trusted Types blocks): scripts from `'self'` only, Trusted Types limited to Angular's
+  `angular` and `angular#bundler` policies, `object-src 'none'`, `base-uri 'self'`,
+  `form-action 'none'`. Styles allow `'unsafe-inline'` for Angular's component `<style>`
+  tags. Production turns off critical-CSS inlining, whose inline script the policy blocks.
 - **Logo:** the `<h1>` is the reel icon `public/logo/logo-icon.png` (238×235, alt
   "Spool"; the tab title is "Spool" too), cut from a dark JPG by unblending the glow into transparency. The favicon is
   that icon on a transparent square (16/32/48/64 px). The older wordmark PNGs are still in
@@ -131,6 +138,10 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 
 - A new screen state (popover, dialog, message, track state) needs a scan in
   `accessibility.spec.ts`. Tap the same track again only after the 350 ms double-tap window.
+- The CSP blocks inline scripts, `eval`, other origins (scripts, images, `fetch`) and string
+  assignments to `innerHTML` or script URLs. A new external host, CDN or worker needs a
+  matching policy change in `src/index.html`; the e2e guard reports what was blocked. New
+  specs must import `test` from `./support/test`, not `@playwright/test`, or they skip it.
 - The lockfile is npm 11 (`packageManager`); npm 10 drops its `libc` fields. Use
   `npx npm@11.16.0 install` if the local npm is older.
 
@@ -147,7 +158,11 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 
 ## Known limits / open items
 
-- Not done yet from angular-context.md: autoCsp with Trusted Types.
+- Spool isn't hosted yet. Some protections only work as HTTP headers, not in the `<meta>` CSP,
+  so whoever sets up hosting must add: `Content-Security-Policy: frame-ancestors 'none'`
+  (or `X-Frame-Options: DENY`), `Strict-Transport-Security: max-age=31536000`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and
+  `Permissions-Policy: microphone=(self), camera=(), geolocation=()`.
 - AXE can't measure colour contrast for most pedal text (gradients, pseudo-elements, the
   footswitch overlay); it reports those as "incomplete", not as passes. Check contrast by
   hand when changing colours or backgrounds.

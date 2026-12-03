@@ -345,7 +345,7 @@ Treat everything shipped to the browser as public and everything coming from use
   - **MUST NOT** use `eval`, `new Function`, or string arguments to `setTimeout`/`setInterval`, and never build Angular templates from user input or compile templates at runtime (JIT).
   - Links opened in a new tab use `rel="noopener noreferrer"`. When using `postMessage`, always check `event.origin` against an allow list and validate the payload shape.
 - **Content Security Policy and Trusted Types**
-  - **MUST** ship a strict CSP. Enable `"security": { "autoCsp": true }` in `angular.json` (or use a server-generated nonce with `ngCspNonce` / `CSP_NONCE`). No `unsafe-inline` or `unsafe-eval` for scripts.
+  - **MUST** ship a strict CSP. No `unsafe-inline` or `unsafe-eval` for scripts. Enable `"security": { "autoCsp": true }` in `angular.json`, or use a server-generated nonce with `ngCspNonce` / `CSP_NONCE`. With Trusted Types enforced, `autoCsp` can't be used: its loader script sets script URLs from plain strings, so the browser blocks it and the app never starts. Ship a hand-written `<meta>` policy in `src/index.html` with `script-src 'self'` instead, and turn off critical-CSS inlining (`optimization.styles.inlineCritical: false`), which adds an inline script.
   - Enforce Trusted Types: `require-trusted-types-for 'script'; trusted-types angular angular#bundler;`.
   - Set the other security headers on the host/server: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `frame-ancestors 'none'` (or `X-Frame-Options: DENY`), `Referrer-Policy: strict-origin-when-cross-origin`, and a restrictive `Permissions-Policy` that only allows the features the app uses (e.g. `microphone=(self)`).
 - **Authentication and HTTP**

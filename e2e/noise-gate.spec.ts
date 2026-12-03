@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal } from './support/pedal';
+import { expect, test } from './support/test';
 
 // The synthetic input starts as a quiet tone, like hum from a guitar left plugged in.
 const NOISE_DB = -50;

@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { Pedal, getLoopPhase } from './support/pedal';
+import { expect, test } from './support/test';
 
 // Chrome's fake input device (see playwright.config.ts) plays a steady beep, so every
 // take records real audio through the real worklet.
