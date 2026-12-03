@@ -77,7 +77,8 @@ An optional mode where the user sets a tempo, time signature and loop length in 
 - All tempo settings (on/off, BPM, signature, bars, count-in, click, click volume) are saved in browser storage and restored on the next visit.
 
 **First recording (no loop exists yet)**
-- One tap on an empty footswitch starts the count-in if it is on; otherwise recording starts immediately.
+- One tap on an empty footswitch starts the count-in if it is on; otherwise recording starts immediately (in practice about 20 ms later, so the first click on beat 1 is never late).
+- If loops exist but every track is stopped, a new recording counts in again and the loop restarts from beat 1 after it.
 - Recording runs for exactly the set number of bars, then stops automatically and the track goes to Playing. No second tap is needed. This recording sets the master loop length.
 - Recording starts exactly on beat 1 after the count-in, scheduled on the audio clock (`AudioContext.currentTime`). Latency compensation still applies.
 - During the count-in, a double-tap cancels it and the track returns to Empty.
@@ -88,6 +89,7 @@ An optional mode where the user sets a tempo, time signature and loop length in 
 
 **Tracks 2 to 4 (a loop already exists)**
 - Recording timing is unchanged: the track waits for the next loop boundary and records exactly one master-length cycle.
+- While the first loop is counting in or recording, taps on other tracks are ignored.
 - While the track waits, the last bar before the boundary is counted down on screen, with clicks if Click is on, so the player knows exactly when to start.
 
 **Count-in and click**
@@ -98,7 +100,7 @@ An optional mode where the user sets a tempo, time signature and loop length in 
 - Screen readers: announce when the count-in starts and when recording starts, not every beat.
 
 **Locking and reset**
-- While any track holds audio, BPM, time signature and bars are locked (disabled), because they define the master loop. Count-in, Click and click volume stay adjustable.
+- While any track holds audio (or is counting in), BPM, time signature, bars and the Tempo toggle itself are locked (disabled), because they define the master loop. Count-in, Click and click volume stay adjustable.
 - Clearing every track or Master Reset unlocks them.
 - Master Reset keeps all tempo settings and stops the click until the next count-in.
 
@@ -116,7 +118,7 @@ An optional mode where the user sets a tempo, time signature and loop length in 
 ## 6. Keyboard controls
 - Keys 1, 2, 3, 4: the four footswitches (tap, double-tap and hold must work with the keyboard too; key-down/key-up timing for hold).
 - Z: Undo. Y: Redo.
-- C: turn the tempo mode metronome click on or off.
+- C: turn the tempo mode metronome click on or off. It works only while tempo mode is on, even before audio is enabled.
 - Ignore key repeat events so holding a key counts as a hold, not repeated taps.
 - Prevent shortcuts from firing when focus is in a form control such as the device dropdown.
 

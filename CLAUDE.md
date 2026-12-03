@@ -134,15 +134,15 @@ worklet, so a worklet crash also cuts monitoring.
 - **Tempo mode** (spec: looper-context.md, "Tempo mode"): a tempo-mode loop is a
   `MasterLoop` with a `grid` (bars × `barFrames`, whole frames, so bars never drift). The
   first take is a 'cycle' take at `getPlaybackStartFrame()` (+ one bar with count-in); the
-  master loop is set before it starts, and it stops itself. Other tracks wait while it runs.
-  Recording on from silence (all stopped) counts in again and re-anchors. A tap during the
-  first take queues an overdub that starts on the loop's end frame. The click is a looping
-  one-bar buffer phased to the anchor; the engine keys it on anchor/bar/until, so the
-  store's `_syncMetronome()` (called after every state change) can repeat requests freely.
-  With Click off it plays only through the count-in (`untilFrame`). BPM, signature, bars
-  **and the Tempo toggle** lock while any track isn't Empty (a loop can't gain or lose its
-  grid). C toggles the click in tempo mode only, even before audio starts. Saved under
-  `looper.tempo`.
+  master loop is set before it starts, and it stops itself. Taps on other tracks are
+  ignored while it runs. Recording on from silence (all stopped) counts in again and
+  re-anchors. A tap during the first take queues an overdub that starts on the loop's end
+  frame. The click is a looping one-bar buffer phased to the anchor; the engine keys it on
+  anchor/bar/until, so the store's `_syncMetronome()` (called after every state change)
+  can repeat requests freely. With Click off it plays only through the count-in
+  (`untilFrame`). BPM, signature, bars **and the Tempo toggle** lock while any track isn't
+  Empty (a loop can't gain or lose its grid). C toggles the click in tempo mode only, even
+  before audio starts. Saved under `looper.tempo`.
 - **Monitor:** off by default for built-in mics (a label heuristic).
 - **Accent colour:** green (default), teal, blue, purple, pink, yellow. No red or orange:
   they mean Recording and Overdubbing. Each passes 4.5:1 as text on `#34383d`. Saved.
