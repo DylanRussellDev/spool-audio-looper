@@ -27,6 +27,10 @@ would otherwise have to rediscover. Don't log feature history here; git has that
 All of these must pass with no errors or warnings before work is done. Git: `main` on
 GitHub `DylanRussellDev/spool-audio-looper` (MIT).
 
+CI: `.github/workflows/unit-tests.yml` runs `npm ci` and the unit tests on PRs to `main`
+(Node 22). A ruleset on `main` requires a PR and the passing `Unit tests` check (branch up to
+date); repo admins can bypass. Renaming that job breaks the ruleset, so update both together.
+
 ## Working with the user
 
 - Design new features first through a question-and-answer round, then build.
