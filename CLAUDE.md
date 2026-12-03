@@ -78,7 +78,10 @@ date); repo admins can bypass. Renaming that job breaks the ruleset, so update b
   native popover with help text).
 - `src/test-setup.ts`: Vitest setup file; polyfills `<dialog>` methods, which jsdom lacks.
 - `src/styles/_tokens.scss`: SASS palette mapped to `--app-color-*` properties.
-- e2e: `e2e/support/pedal.ts` (page helper) and `e2e/support/audio-probe.ts` (init script:
+- e2e: `e2e/support/pedal.ts` (page helper; `expectAccessible(state)` runs AXE with the
+  WCAG 2.2 A/AA tags via `@axe-core/playwright`), `e2e/accessibility.spec.ts` (scans every
+  screen state: before audio, track states, Mute/Master Reset armed, Setup and each info-tip,
+  measuring, settings menu, every accent colour, error/suspended/notice messages) and `e2e/support/audio-probe.ts` (init script:
   records playback starts, simulates unplug and suspend, a `loopbackLatencyMs` cable, and a
   `syntheticInputDb` tone with `setInputLevel` and `getOutputPeak`).
 
@@ -126,6 +129,11 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 
 ## Gotchas
 
+- A new screen state (popover, dialog, message, track state) needs a scan in
+  `accessibility.spec.ts`. Tap the same track again only after the 350 ms double-tap window.
+- The lockfile is npm 11 (`packageManager`); npm 10 drops its `libc` fields. Use
+  `npx npm@11.16.0 install` if the local npm is older.
+
 - The gate's hysteresis must stay smaller than detection's 6 dB margin, or noise holds the
   gate open.
 - Chrome's fake mic in e2e is a loud beep; use `syntheticInputDb` for anything
@@ -139,7 +147,10 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 
 ## Known limits / open items
 
-- Not done yet from angular-context.md: autoCsp with Trusted Types, AXE checks in e2e.
+- Not done yet from angular-context.md: autoCsp with Trusted Types.
+- AXE can't measure colour contrast for most pedal text (gradients, pseudo-elements, the
+  footswitch overlay); it reports those as "incomplete", not as passes. Check contrast by
+  hand when changing colours or backgrounds.
 - Audio settings reset on reload; only the accent colour is saved. (The old
   `looper.inputPanelCollapsed` storage key is no longer read.)
 - No cap on the first recording's length (about 11 MB per minute).
