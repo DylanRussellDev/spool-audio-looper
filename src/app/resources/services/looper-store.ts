@@ -11,11 +11,27 @@ import {
   RECORDING_DISCARDED_NOTICE,
   TRACK_COUNT,
 } from '@resources/constants/looper';
-import { Layer, MasterLoop, OverdubPass, Track, TrackTake } from '@resources/interfaces/track';
+import {
+  CLICK_OFF_NOTICE,
+  CLICK_ON_NOTICE,
+  EMPTY_PLAYHEAD,
+  LOCKED_TEMPO_SETTINGS,
+} from '@resources/constants/tempo';
+import { RecordedTake } from '@resources/interfaces/audio-engine';
+import { CountIn, LoopGrid, PlayheadState, TempoPreferences } from '@resources/interfaces/tempo';
+import {
+  Layer,
+  MasterLoop,
+  OverdubPass,
+  PendingCountIn,
+  Track,
+  TrackTake,
+} from '@resources/interfaces/track';
 import { FootswitchAction } from '@resources/models/track';
 
 import { AudioEngine } from './audio-engine';
 import { LoopTiming } from './loop-timing';
+import { TempoSettings } from './tempo-settings';
 
 /**
  * Looper rules: the per-track state machine, layers, undo/redo and master loop length.
@@ -27,6 +43,7 @@ export class LooperStore {
 
   private readonly _engine = inject(AudioEngine);
   private readonly _loopTiming = inject(LoopTiming);
+  private readonly _tempo = inject(TempoSettings);
 
   /* --- STATE & COMPUTED VARIABLES --- */
 
@@ -62,6 +79,14 @@ export class LooperStore {
     this._tracks().some((track) => CAPTURING_STATES.has(track.state)),
   );
 
+  /**
+   * BPM, time signature, bars and the Tempo toggle define the loop, so they're locked
+   * while any track holds audio or is about to.
+   */
+  public readonly isTempoLocked = computed(() =>
+    this._tracks().some((track) => track.state !== 'empty'),
+  );
+
   /** The track Undo and Redo act on. */
   public get lastTouchedTrackId() {
     return this._lastTouchedTrackId.asReadonly();
@@ -75,9 +100,16 @@ export class LooperStore {
     return this._notice.asReadonly();
   }
 
+  public get tempo() {
+    return this._tempo.preferences;
+  }
+
   public get tracks() {
     return this._tracks.asReadonly();
   }
+
+  /** The count-in before a tempo-mode loop starts, while its first bar is counted. */
+  private _countIn: PendingCountIn | null = null;
 
   private readonly _finishingTrackIds = new Set<number>();
   private _lastLayerId = 0;
@@ -89,6 +121,7 @@ export class LooperStore {
   private readonly _lastTouchedTrackId = signal<number | null>(null);
   private readonly _masterLoop = signal<MasterLoop | null>(null);
   private readonly _notice = signal('');
+  private readonly _trackIdsToOverdubAfterTake = new Set<number>();
   private readonly _trackIdsToStopAfterTake = new Set<number>();
   private readonly _trackIdToPass = new Map<number, OverdubPass>();
 
@@ -106,6 +139,7 @@ export class LooperStore {
     this._engine.recordingStarted$
       .pipe(takeUntilDestroyed())
       .subscribe(({ takeId }) => this._markRecordingStarted(takeId));
+    this._engine.setClickVolume(this._tempo.preferences().clickVolume);
   }
 
   /* --- PUBLIC METHODS --- */
@@ -128,6 +162,7 @@ export class LooperStore {
       this._lastTouchedTrackId.set(null);
     }
     this._resetMasterLoopIfAllEmpty();
+    this._syncMetronome();
   }
 
   /**
@@ -141,6 +176,40 @@ export class LooperStore {
     }
     const offset = this._loopTiming.getLoopOffsetFrames(this._engine.getAudibleFrame(), masterLoop);
     return offset / masterLoop.lengthFrames;
+  }
+
+  /**
+   * Where the loop is as heard right now, plus, in tempo mode, the bar and beat and any
+   * count before a waiting take. Read every animation frame, so it isn't a signal.
+   */
+  public getPlayhead(): PlayheadState {
+    const masterLoop = this._masterLoop();
+    if (!masterLoop || !this.isAnyTrackActive()) {
+      return EMPTY_PLAYHEAD;
+    }
+    const audibleFrame = this._engine.getAudibleFrame();
+    const { grid } = masterLoop;
+    if (!grid) {
+      return { ...EMPTY_PLAYHEAD, progress: this.getLoopProgress() };
+    }
+    const countIn = this._getCountIn(audibleFrame, grid);
+    // Before the loop's first beat (a count-in), there is no position yet.
+    if (audibleFrame < masterLoop.anchorFrame) {
+      return { ...EMPTY_PLAYHEAD, countIn };
+    }
+    const offsetFrames = this._loopTiming.getLoopOffsetFrames(audibleFrame, masterLoop);
+    const barIndex = Math.min(grid.bars - 1, Math.floor(offsetFrames / grid.barFrames));
+    const beatFrames = grid.barFrames / grid.beatsPerBar;
+    const beatIndex = Math.min(
+      grid.beatsPerBar - 1,
+      Math.floor((offsetFrames - barIndex * grid.barFrames) / beatFrames),
+    );
+    return {
+      progress: offsetFrames / masterLoop.lengthFrames,
+      barNumber: barIndex + 1,
+      beatNumber: beatIndex + 1,
+      countIn,
+    };
   }
 
   public pressFootswitch(trackId: number, action: FootswitchAction): void {
@@ -195,6 +264,7 @@ export class LooperStore {
     this._lastTouchedTrackId.set(null);
     this._notice.set('');
     this._unmuteLoops();
+    this._syncMetronome();
   }
 
   public setTrackVolume(trackId: number, volume: number): void {
@@ -241,6 +311,7 @@ export class LooperStore {
       case 'stopped':
         break;
     }
+    this._syncMetronome();
   }
 
   public tapTrack(trackId: number): void {
@@ -256,6 +327,9 @@ export class LooperStore {
         // A cycle take ends on its own after exactly one master length.
         if (this._trackIdToTake.get(trackId)?.kind === 'master') {
           void this._finishMasterTake(trackId);
+        } else if (this._isRecordingFirstTempoLoop()) {
+          this._trackIdsToOverdubAfterTake.add(trackId);
+          this._notice.set(`Track ${trackId} will overdub when the loop closes.`);
         }
         break;
       case 'playing':
@@ -271,6 +345,17 @@ export class LooperStore {
         // Already waiting for the boundary to record.
         break;
     }
+    this._syncMetronome();
+  }
+
+  /** The C key: turns the metronome click on or off, in tempo mode only. */
+  public toggleClick(): void {
+    const { isEnabled, isClickEnabled } = this._tempo.preferences();
+    if (!isEnabled) {
+      return;
+    }
+    this.updateTempo({ isClickEnabled: !isClickEnabled });
+    this._notice.set(isClickEnabled ? CLICK_OFF_NOTICE : CLICK_ON_NOTICE);
   }
 
   public toggleMuteAll(): void {
@@ -294,6 +379,18 @@ export class LooperStore {
     this._undoTrack(trackId);
   }
 
+  /** Changes tempo settings. Those that define the loop are ignored while locked. */
+  public updateTempo(change: Partial<TempoPreferences>): void {
+    if (this.isTempoLocked() && LOCKED_TEMPO_SETTINGS.some((setting) => setting in change)) {
+      return;
+    }
+    this._tempo.update(change);
+    if (change.clickVolume !== undefined) {
+      this._engine.setClickVolume(this._tempo.preferences().clickVolume);
+    }
+    this._syncMetronome();
+  }
+
   /* --- PRIVATE METHODS --- */
 
   private _abandonFailedTake(trackId: number, takeId: number): void {
@@ -302,8 +399,11 @@ export class LooperStore {
     }
     this._trackIdToTake.delete(trackId);
     this._trackIdsToStopAfterTake.delete(trackId);
+    this._trackIdsToOverdubAfterTake.delete(trackId);
+    this._clearCountIn(takeId);
     this._updateTrack(trackId, (track) => ({ ...track, state: 'empty' }));
     this._resetMasterLoopIfAllEmpty();
+    this._syncMetronome();
   }
 
   private _cancelTake(trackId: number): void {
@@ -311,8 +411,16 @@ export class LooperStore {
     this._trackIdToTake.delete(trackId);
     this._finishingTrackIds.delete(trackId);
     this._trackIdsToStopAfterTake.delete(trackId);
+    this._trackIdsToOverdubAfterTake.delete(trackId);
     if (trackTake) {
+      this._clearCountIn(trackTake.takeId);
       this._engine.cancelRecording(trackTake.takeId);
+    }
+  }
+
+  private _clearCountIn(takeId: number): void {
+    if (this._countIn?.takeId === takeId) {
+      this._countIn = null;
     }
   }
 
@@ -339,13 +447,18 @@ export class LooperStore {
     }
   }
 
-  private _completeTake(trackId: number, buffer: AudioBuffer): void {
+  private _completeTake(trackId: number, take: RecordedTake): void {
+    const trackTake = this._trackIdToTake.get(trackId);
     this._trackIdToTake.delete(trackId);
+    if (trackTake) {
+      this._clearCountIn(trackTake.takeId);
+    }
+    const shouldOverdub = this._trackIdsToOverdubAfterTake.delete(trackId);
     const masterLoop = this._masterLoop();
     if (!masterLoop) {
       return;
     }
-    const layers = [this._createLayer([buffer])];
+    const layers = [this._createLayer([take.buffer])];
     if (this._trackIdsToStopAfterTake.delete(trackId)) {
       this._updateTrack(trackId, (track) => ({
         ...track,
@@ -353,10 +466,20 @@ export class LooperStore {
         layers,
         redoLayers: [],
       }));
-      return;
+    } else {
+      this._updateTrack(trackId, (track) => ({
+        ...track,
+        state: 'playing',
+        layers,
+        redoLayers: [],
+      }));
+      this._engine.playTrack(trackId, layers, masterLoop);
+      if (shouldOverdub) {
+        // Straight on from the loop's end, so nothing played across it is lost.
+        this._startOverdub(trackId, take.startFrame + take.buffer.length);
+      }
     }
-    this._updateTrack(trackId, (track) => ({ ...track, state: 'playing', layers, redoLayers: [] }));
-    this._engine.playTrack(trackId, layers, masterLoop);
+    this._syncMetronome();
   }
 
   private _createEmptyTracks(): Track[] {
@@ -404,6 +527,7 @@ export class LooperStore {
     }
     this._resetMasterLoopIfAllEmpty();
     this._notice.set(RECORDING_DISCARDED_NOTICE);
+    this._syncMetronome();
   }
 
   private _endOverdub(trackId: number): void {
@@ -430,13 +554,34 @@ export class LooperStore {
         // The first take defines the loop: its start frame is the phase anchor every
         // later playback is aligned to, and its length is the master length.
         this._masterLoop.set({ anchorFrame: take.startFrame, lengthFrames: take.buffer.length });
-        this._completeTake(trackId, take.buffer);
+        this._completeTake(trackId, take);
       }
     } catch {
       this._abandonFailedTake(trackId, trackTake.takeId);
     } finally {
       this._finishingTrackIds.delete(trackId);
     }
+  }
+
+  /** The count before the next waiting cycle take, once it is a bar or less away. */
+  private _getCountIn(audibleFrame: number, grid: LoopGrid): CountIn | null {
+    let startFrame = Infinity;
+    let trackIds: number[] = [];
+    for (const [trackId, trackTake] of this._trackIdToTake) {
+      const takeStart = trackTake.startFrame;
+      if (takeStart === undefined || takeStart <= audibleFrame || takeStart > startFrame) {
+        continue;
+      }
+      trackIds = takeStart < startFrame ? [trackId] : [...trackIds, trackId];
+      startFrame = takeStart;
+    }
+    const framesLeft = startFrame - audibleFrame;
+    if (trackIds.length === 0 || framesLeft > grid.barFrames) {
+      return null;
+    }
+    const beatFrames = grid.barFrames / grid.beatsPerBar;
+    const beatsLeft = Math.min(grid.beatsPerBar, Math.max(1, Math.ceil(framesLeft / beatFrames)));
+    return { trackIds, beatsLeft };
   }
 
   private _getTrack(trackId: number): Track | undefined {
@@ -451,12 +596,25 @@ export class LooperStore {
     return this._trackIdToTake.get(trackId)?.takeId === takeId;
   }
 
+  /** The fixed-length take that makes a tempo-mode loop, before any track has audio. */
+  private _isRecordingFirstTempoLoop(): boolean {
+    return (
+      this._masterLoop()?.grid !== undefined &&
+      this._tracks().every((track) => track.layers.length === 0)
+    );
+  }
+
   private _markRecordingStarted(takeId: number): void {
     for (const [trackId, trackTake] of this._trackIdToTake) {
       if (trackTake.takeId === takeId && this._getTrack(trackId)?.state === 'armed') {
         this._updateTrack(trackId, (track) => ({ ...track, state: 'recording' }));
+        if (this._masterLoop()?.grid) {
+          this._notice.set(`Track ${trackId} is recording.`);
+        }
       }
     }
+    this._clearCountIn(takeId);
+    this._syncMetronome();
   }
 
   private async _recordCycle(
@@ -465,14 +623,14 @@ export class LooperStore {
     masterLoop: MasterLoop,
   ): Promise<void> {
     const takeId = this._engine.startRecording(startFrame);
-    this._trackIdToTake.set(trackId, { takeId, kind: 'cycle' });
+    this._trackIdToTake.set(trackId, { takeId, kind: 'cycle', startFrame });
     this._updateTrack(trackId, (track) => ({ ...track, state: 'armed' }));
 
     try {
       // The stop frame is known up front, so the worklet records exactly one cycle.
       const take = await this._engine.stopRecording(takeId, startFrame + masterLoop.lengthFrames);
       if (this._isCurrentTake(trackId, takeId)) {
-        this._completeTake(trackId, take.buffer);
+        this._completeTake(trackId, take);
       }
     } catch {
       this._abandonFailedTake(trackId, takeId);
@@ -554,7 +712,7 @@ export class LooperStore {
     this._updateTrack(track.trackId, (current) => ({ ...current, state: 'playing' }));
   }
 
-  private _startOverdub(trackId: number): void {
+  private _startOverdub(trackId: number, startFrame = this._engine.getCurrentFrame()): void {
     if (!this._engine.isInputConnected()) {
       this._notice.set(NO_INPUT_NOTICE);
       return;
@@ -572,7 +730,7 @@ export class LooperStore {
     };
     this._trackIdToPass.set(trackId, pass);
     this._updateTrack(trackId, (track) => ({ ...track, state: 'overdubbing' }));
-    void this._recordSegment(trackId, pass, this._engine.getCurrentFrame());
+    void this._recordSegment(trackId, pass, startFrame);
   }
 
   private _startRecording(trackId: number): void {
@@ -581,12 +739,22 @@ export class LooperStore {
       return;
     }
 
+    // Only one take can define the loop; other tracks wait for it to finish.
+    if (
+      this._trackIdToTake.size > 0 &&
+      this._tracks().every((track) => track.layers.length === 0)
+    ) {
+      return;
+    }
     const masterLoop = this._masterLoop();
+    const isTempoLoop = masterLoop
+      ? masterLoop.grid !== undefined
+      : this._tempo.preferences().isEnabled;
+    if (isTempoLoop && !this.isAnyTrackActive()) {
+      this._startTempoLoop(trackId, masterLoop);
+      return;
+    }
     if (masterLoop === null) {
-      // Only one take can define the master length; other tracks wait for it to finish.
-      if (this._trackIdToTake.size > 0) {
-        return;
-      }
       const takeId = this._engine.startRecording();
       this._trackIdToTake.set(trackId, { takeId, kind: 'master' });
       this._updateTrack(trackId, (track) => ({ ...track, state: 'recording' }));
@@ -595,9 +763,13 @@ export class LooperStore {
 
     const nowFrame = this._engine.getCurrentFrame();
     if (this.isAnyTrackActive()) {
+      // Never before the loop's first beat, which a count-in can still be leading up to.
       void this._recordCycle(
         trackId,
-        this._loopTiming.getNextLoopBoundaryFrame(nowFrame, masterLoop),
+        this._loopTiming.getNextLoopBoundaryFrame(
+          Math.max(nowFrame, masterLoop.anchorFrame),
+          masterLoop,
+        ),
         masterLoop,
       );
     } else {
@@ -606,6 +778,49 @@ export class LooperStore {
       const reanchoredLoop = { ...masterLoop, anchorFrame: nowFrame };
       this._masterLoop.set(reanchoredLoop);
       void this._recordCycle(trackId, nowFrame, reanchoredLoop);
+    }
+  }
+
+  /**
+   * Starts a tempo-mode loop from silence: a new one at the current settings, or the
+   * existing one again with a new start. After the count-in (if it's on), it records
+   * exactly the loop's length, starting on beat 1.
+   */
+  private _startTempoLoop(trackId: number, existingLoop: MasterLoop | null): void {
+    const grid = existingLoop?.grid ?? this._tempo.createGrid(this._engine.getSampleRate());
+    const lengthFrames = existingLoop?.lengthFrames ?? grid.bars * grid.barFrames;
+    const isCountInEnabled = this._tempo.preferences().isCountInEnabled;
+    // Scheduled ahead, so the first click (or recorded beat 1) is never late.
+    const countInFrame = this._engine.getPlaybackStartFrame();
+    const startFrame = isCountInEnabled ? countInFrame + grid.barFrames : countInFrame;
+    const masterLoop: MasterLoop = { anchorFrame: startFrame, lengthFrames, grid };
+    this._masterLoop.set(masterLoop);
+    void this._recordCycle(trackId, startFrame, masterLoop);
+    const takeId = this._trackIdToTake.get(trackId)?.takeId;
+    if (isCountInEnabled && takeId !== undefined) {
+      this._countIn = { takeId, startFrame: countInFrame, endFrame: startFrame };
+      this._notice.set(`Count-in: track ${trackId} records after one bar.`);
+    }
+  }
+
+  /**
+   * Starts, keeps or stops the click to match the looper. With Click on, it runs while
+   * any track is active in a tempo-mode loop; with it off, only through a count-in.
+   */
+  private _syncMetronome(): void {
+    const masterLoop = this._masterLoop();
+    const grid = masterLoop?.grid;
+    if (!masterLoop || !grid) {
+      this._engine.stopMetronome();
+      return;
+    }
+    const countIn = this._countIn;
+    if (this._tempo.preferences().isClickEnabled && this.isAnyTrackActive()) {
+      this._engine.startMetronome(masterLoop, grid, countIn?.startFrame);
+    } else if (countIn) {
+      this._engine.startMetronome(masterLoop, grid, countIn.startFrame, countIn.endFrame);
+    } else {
+      this._engine.stopMetronome();
     }
   }
 

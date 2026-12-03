@@ -10,6 +10,7 @@ import {
   SegmentFades,
 } from '@resources/interfaces/audio-engine';
 import { DetectedNoise } from '@resources/interfaces/noise-gate';
+import { LoopGrid } from '@resources/interfaces/tempo';
 import { Layer, MasterLoop } from '@resources/interfaces/track';
 import { AudioEngineStatus, TakeKind } from '@resources/models/audio-engine';
 import { AudioErrorCode } from '@resources/models/audio-error';
@@ -100,6 +101,7 @@ export class FakeAudioEngine {
   public readonly resumeAudio = vi.fn(async () => undefined);
   public readonly selectDevice = vi.fn<(deviceId: string) => Promise<void>>(async () => undefined);
   public readonly selectedDeviceId = signal('');
+  public readonly setClickVolume = vi.fn<(volume: number) => void>();
   public readonly setGateThreshold = vi.fn<(decibels: number | null) => void>();
   public readonly setInputGain = vi.fn();
   public readonly setLatencyOffset = vi.fn<(milliseconds: number) => void>();
@@ -108,11 +110,18 @@ export class FakeAudioEngine {
   public readonly setTrackVolume = vi.fn<(trackId: number, volume: number) => void>();
   public readonly start = vi.fn(async () => undefined);
 
+  public readonly startMetronome =
+    vi.fn<
+      (masterLoop: MasterLoop, grid: LoopGrid, fromFrame?: number, untilFrame?: number) => void
+    >();
+
   public readonly startRecording = vi.fn<(startFrame?: number, kind?: TakeKind) => number>(
     () => ++this._lastTakeId,
   );
 
   public readonly status = signal<AudioEngineStatus>('running');
+
+  public readonly stopMetronome = vi.fn();
 
   public readonly stopRecording = vi.fn<
     (takeId: number, stopFrame?: number) => Promise<RecordedTake>

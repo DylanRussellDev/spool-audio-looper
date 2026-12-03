@@ -57,6 +57,26 @@ test.describe('accessibility', () => {
     await pedal.expectAccessible('settings menu open');
   });
 
+  test('tempo mode: its settings, the count-in and the locked settings', async ({ page }) => {
+    const pedal = await Pedal.open(page);
+    await pedal.enableAudio();
+    await page.getByRole('switch', { name: 'Tempo' }).check();
+    await page.getByRole('switch', { name: 'Click' }).check();
+    await pedal.expectAccessible('tempo mode on');
+
+    await page.getByRole('button', { name: 'About the click' }).click();
+    await expect(page.getByRole('note', { name: 'About the click' })).toBeVisible();
+    await pedal.expectAccessible('click help open');
+    await page.keyboard.press('Escape');
+
+    await pedal.tap(1);
+    await expect(pedal.footswitch(1).locator('.count-in')).toBeVisible();
+    await pedal.expectAccessible('counting in, settings locked');
+    await pedal.expectState(1, 'recording');
+    await expect(pedal.loopPosition).toContainText(/Bar \d · Beat \d/);
+    await pedal.expectAccessible('recording in tempo mode');
+  });
+
   test('every accent colour', async ({ page }) => {
     const pedal = await Pedal.open(page);
     await pedal.enableAudio();

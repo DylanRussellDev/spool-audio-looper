@@ -17,13 +17,15 @@ loops line up to the sample.
 - **Loops stay in sync.** The first loop sets the length, and every other track records
   exactly one loop of that length, starting on the loop boundary.
 - **Overdub, undo and redo.** Layer parts onto a track, then take them back one at a time.
+- **Optional tempo mode.** Set a BPM, time signature and number of bars, get a count-in and a
+  metronome click, and the first loop records exactly that many bars, starting on the beat.
 - **Built-in helpers.** A noise gate with automatic noise detection, and latency calibration
   so your overdubs land on the beat.
 - **Keyboard control.** Every footswitch has a key, so you can play hands-free with a USB
   foot controller that sends key presses.
 
-Spool targets **desktop Chrome and Edge**. It doesn't do effects, tempo or BPM, saving or
-exporting loops, MIDI, or mobile.
+Spool targets **desktop Chrome and Edge**. It doesn't do effects, tap tempo or syncing to
+other apps, saving or exporting loops, MIDI, or mobile.
 
 ## Getting started
 
@@ -99,7 +101,37 @@ every track is empty again, the next recording sets a new loop length.
 - **Master Reset:** stops and clears everything, including volumes. Click it twice within
   3 seconds to confirm. Your input settings are kept.
 
-### 4. Setup (optional)
+### 4. Tempo mode (optional)
+
+Without tempo mode, you set the loop length by tapping the footswitch twice. Turn on the
+**Tempo** switch under Mute all to set it in bars instead:
+
+| Setting        | What it does                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| BPM            | 40–240 beats per minute.                                                                  |
+| Time signature | 2/4, 3/4, 4/4, 5/4, 6/8, 7/8 or 12/8. 6/8 and 12/8 count dotted quarters (2 and 4 beats). |
+| Bars           | The loop length, 1–32 bars.                                                               |
+| Count-in       | One bar of clicks before the first recording starts. On by default.                       |
+| Click          | A metronome that plays along with your loops (**C** turns it on or off). Off by default.  |
+| Click volume   | The small knob beside Click.                                                              |
+
+- **The first loop:** tap a footswitch. Spool counts in one bar (the count shows large on the
+  ring and the footswitch), records exactly the set number of bars starting on beat 1, then
+  plays the loop. No second tap is needed. Tap during the recording to go straight into
+  overdubbing when the loop closes; double-tap to cancel.
+- **Tracks 2–4** still start on the next loop boundary, as usual. The last bar before it is
+  counted down, so you know when to start playing.
+- **The click** has its own path to your speakers: Mute all doesn't silence it, and it's never
+  recorded. A microphone can still pick it up from speakers, so use headphones if you record
+  with a mic. With Click off, you only hear it during the count-in.
+- **The ring** shows a tick at each bar line, the position ("Bar 3 · Beat 2") and the loop
+  length ("4 bars · 8.0 s").
+- **Locked settings:** while any track holds audio, BPM, time signature, bars and the Tempo
+  switch can't be changed, because they define the loop. Count-in, Click and the click volume
+  stay adjustable. Clear every track or use Master Reset to change them; Master Reset keeps
+  your tempo settings.
+
+### 5. Setup (optional)
 
 Click **Setup** (or press **I**) for the settings you change less often. Each one has an
 **i** button that explains it.
@@ -123,6 +155,7 @@ Esc cancels a measurement that's running; Esc again closes Setup.
 | **Z**       | Undo                                                 |
 | **Y**       | Redo                                                 |
 | **M**       | Mute or unmute all loops                             |
+| **C**       | Turn the metronome click on or off (in tempo mode)   |
 | **I**       | Open or close Setup                                  |
 
 Shortcuts don't fire while you're typing in a field or while Setup is open.
@@ -136,7 +169,7 @@ remembers your choice.
 ### Good to know
 
 - Loops live in memory only. Reloading the page clears them, and audio settings return to
-  their defaults (only the accent colour is saved).
+  their defaults. Only the accent colour and the tempo mode settings are saved.
 - A minute of loop uses about 11 MB of memory, and there is no limit on the first loop's
   length.
 - If your computer sleeps or another app takes over the audio, Spool keeps your loops and
@@ -164,7 +197,7 @@ src/app/
 │   ├── looper/      # the pedal page and its parts: footswitch, input strip, Setup, alerts…
 │   └── shared/      # knob, level meter, toggle switch, info tip
 └── resources/
-    ├── services/    # AudioEngine (Web Audio), LooperStore (track state), helpers
+    ├── services/    # AudioEngine (Web Audio), LooperStore (track state), Playhead, helpers
     ├── constants/   # one file per domain
     ├── interfaces/
     └── models/      # unions, error classes, the worklet message protocol
@@ -174,14 +207,17 @@ public/worklets/recorder-processor.js   # the AudioWorklet: metering, noise gate
 - **`AudioEngine`** owns everything Web Audio: the audio context, input devices, routing,
   playback, recording, calibration and noise detection.
 - **`LooperStore`** holds the looper rules: the track state machine, the master loop, layers,
-  and undo/redo. It drives the engine and knows nothing about audio nodes, so it's easy to
-  test.
+  and undo/redo, plus tempo mode's count-in and fixed-length first take. It drives the engine
+  and knows nothing about audio nodes, so it's easy to test.
+- **`Playhead`** reads the loop position from the audio clock once per animation frame, for the
+  ring, the bar and beat display, and the count-in.
 - The **AudioWorklet** meters the input, applies the noise gate, and records into reusable
   chunks that it passes to the main thread without copying.
 
 Signal flow: input → gain → worklet (meter → gate → record) → monitor → speakers. Loops play
 as looping buffers through each track's volume into a shared loop bus, all scheduled on the
-same audio clock.
+same audio clock. The metronome is a looping one-bar buffer on its own click bus straight to
+the speakers, so Mute all and the recorder never touch it.
 
 `looper-context.md` is the product spec, `angular-context.md` the coding standards, and
 `CLAUDE.md` the running notes on design decisions.

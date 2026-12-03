@@ -6,6 +6,7 @@ import { Knob } from '@components/shared/knob/knob';
 import { FootswitchAction } from '@resources/models/track';
 import { AudioEngine } from '@resources/services/audio-engine';
 import { LooperStore } from '@resources/services/looper-store';
+import { Playhead } from '@resources/services/playhead';
 import { ShortcutKeys } from '@resources/services/shortcut-keys';
 
 import { Alerts } from './alerts/alerts';
@@ -15,6 +16,7 @@ import { LoopPosition } from './loop-position/loop-position';
 import { MasterReset } from './master-reset/master-reset';
 import { SettingsMenu } from './settings-menu/settings-menu';
 import { SetupDialog } from './setup-dialog/setup-dialog';
+import { TempoControls } from './tempo-controls/tempo-controls';
 
 @Component({
   imports: [
@@ -28,6 +30,7 @@ import { SetupDialog } from './setup-dialog/setup-dialog';
     NgOptimizedImage,
     SettingsMenu,
     SetupDialog,
+    TempoControls,
   ],
   selector: 'app-looper-page',
   styleUrl: './looper-page.scss',
@@ -40,6 +43,7 @@ export class LooperPage {
   /* --- INJECTIONS --- */
 
   private readonly _engine = inject(AudioEngine);
+  private readonly _playhead = inject(Playhead);
   private readonly _shortcutKeys = inject(ShortcutKeys);
   private readonly _store = inject(LooperStore);
 
@@ -58,6 +62,16 @@ export class LooperPage {
   protected readonly canRedo = this._store.canRedo;
   protected readonly canUndo = this._store.canUndo;
 
+  /** Beats left per counting track, for the countdown on its footswitch. */
+  protected readonly countInBeats = computed(() => {
+    const countIn = this._playhead.countIn();
+    const trackIdToBeat: Partial<Record<number, number>> = {};
+    for (const trackId of countIn?.trackIds ?? []) {
+      trackIdToBeat[trackId] = countIn?.beatsLeft;
+    }
+    return trackIdToBeat;
+  });
+
   protected readonly historyTargetLabel = computed(() => {
     const trackId = this.lastTouchedTrackId();
     return trackId === null ? 'Touch a track to select it' : `Acts on Track ${trackId}`;
@@ -71,7 +85,7 @@ export class LooperPage {
 
   /* --- PROTECTED METHODS --- */
 
-  /** Z, Y, M and I; the footswitches handle their own number keys. */
+  /** Z, Y, M, C and I; the footswitches handle their own number keys. */
   protected handleShortcut(event: KeyboardEvent): void {
     if (event.repeat || !this._shortcutKeys.isPlainKeyEvent(event)) {
       return;
@@ -82,7 +96,15 @@ export class LooperPage {
       this._setupDialog().toggle();
       return;
     }
-    if (!this.isAudioRunning() || !this._shortcutKeys.isShortcutKeyEvent(event)) {
+    if (!this._shortcutKeys.isShortcutKeyEvent(event)) {
+      return;
+    }
+    // The click is a saved setting, so C works before audio starts too.
+    if (key === 'c') {
+      this._store.toggleClick();
+      return;
+    }
+    if (!this.isAudioRunning()) {
       return;
     }
     switch (key) {

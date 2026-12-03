@@ -9,6 +9,23 @@
       pathLength="1"
       [attr.stroke-dashoffset]="dashOffset()"
     />
+    @for (tick of ticks(); track tick.bar) {
+      <line
+        class="tick"
+        [attr.x1]="tick.x1"
+        [attr.y1]="tick.y1"
+        [attr.x2]="tick.x2"
+        [attr.y2]="tick.y2"
+      />
+    }
   </svg>
+  @if (countInBeat(); as beat) {
+    <span class="count-in">{{ beat }}</span>
+  }
 </div>
-<p class="length">{{ lengthLabel() }}</p>
+<div class="labels">
+  <p class="length">{{ lengthLabel() }}</p>
+  @if (positionLabel(); as position) {
+    <p class="position">{{ position }}</p>
+  }
+</div>

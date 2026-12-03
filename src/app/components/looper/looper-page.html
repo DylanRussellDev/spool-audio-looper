@@ -67,6 +67,7 @@
       >
         {{ areLoopsMuted() ? 'Unmute all' : 'Mute all' }} <kbd aria-hidden="true">M</kbd>
       </button>
+      <app-tempo-controls />
     </section>
 
     <section class="tracks" aria-label="Tracks">
@@ -86,6 +87,7 @@
             [isSelected]="track.trackId === lastTouchedTrackId()"
             [isMuted]="areLoopsMuted()"
             [shortcutKey]="'' + track.trackId"
+            [countInBeat]="countInBeats()[track.trackId] ?? null"
             describedBy="footswitch-hint"
             [disabled]="areFootswitchesDisabled()"
             (action)="pressFootswitch(track.trackId, $event)"
@@ -104,6 +106,7 @@
         <li><kbd>1</kbd>–<kbd>4</kbd> work the footswitches (tap, double-tap, hold)</li>
         <li><kbd>Z</kbd> undo, <kbd>Y</kbd> redo</li>
         <li><kbd>M</kbd> mute or unmute all loops</li>
+        <li><kbd>C</kbd> turn the tempo mode click on or off</li>
         <li><kbd>I</kbd> open or close Setup</li>
       </ul>
     </app-info-tip>

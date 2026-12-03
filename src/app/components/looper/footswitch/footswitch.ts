@@ -27,6 +27,9 @@ export class Footswitch {
 
   /* --- INPUTS & MODELS --- */
 
+  /** Beats left before this track's waiting take starts, or null when it isn't counting. */
+  public readonly countInBeat = input<number | null>(null);
+
   /** Id of the text explaining tap, double-tap and hold, shared by all footswitches. */
   public readonly describedBy = input<string>();
 

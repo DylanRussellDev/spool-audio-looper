@@ -154,6 +154,37 @@ describe('LooperPage', () => {
       expect(engine.areLoopsMuted()).toBe(false);
     });
 
+    it('turns the click on and off with C in tempo mode, even before audio starts', async () => {
+      engine.status.set('idle');
+      const store = TestBed.inject(LooperStore);
+      store.updateTempo({ isEnabled: true });
+      await fixture.whenStable();
+
+      pressKey('c');
+      expect(store.tempo().isClickEnabled).toBe(true);
+      pressKey('C', element.querySelector('#tempo-bpm')!);
+      expect(store.tempo().isClickEnabled).toBe(true);
+      pressKey('C');
+      expect(store.tempo().isClickEnabled).toBe(false);
+    });
+
+    it('lists C in the shortcuts', () => {
+      expect(element.querySelector('.shortcut-list')!.textContent).toContain('tempo mode click');
+    });
+
+    it('counts down on a waiting footswitch', async () => {
+      const store = TestBed.inject(LooperStore);
+      store.updateTempo({ isEnabled: true, isCountInEnabled: true });
+      store.pressFootswitch(2, 'tap');
+      engine.currentFrame = 1000 + 96_000 - 10;
+      // The playhead reads the clock each animation frame.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await fixture.whenStable();
+
+      const footswitch = element.querySelectorAll('app-footswitch')[1]!;
+      expect(footswitch.querySelector('.count-in')?.textContent?.trim()).toBe('1');
+    });
+
     it('opens and closes Setup with I, even before audio starts', async () => {
       engine.status.set('idle');
       await fixture.whenStable();
