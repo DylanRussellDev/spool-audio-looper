@@ -51,6 +51,8 @@ export interface AudioGraph {
   inputGain: GainNode;
   monitorGain: GainNode;
   loopBus: GainNode;
+  /** The metronome's own output, at the click volume. */
+  clickBus: GainNode;
   recorder: AudioWorkletNode;
 }
 

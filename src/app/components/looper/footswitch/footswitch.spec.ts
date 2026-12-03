@@ -36,6 +36,16 @@ describe('Footswitch', () => {
     expect(button.dataset['state']).toBe('playing');
   });
 
+  it('shows the count-in beat over the switch, hidden from screen readers', async () => {
+    expect(button.querySelector('.count-in')).toBeNull();
+
+    fixture.componentRef.setInput('countInBeat', 2);
+    await fixture.whenStable();
+    const countIn = button.querySelector('.count-in')!;
+    expect(countIn.textContent!.trim()).toBe('2');
+    expect(countIn.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('dims a playing track while mute all is on, but not an empty one', async () => {
     fixture.componentRef.setInput('isMuted', true);
     await fixture.whenStable();

@@ -5,6 +5,7 @@
 }
 
 .ring {
+  position: relative;
   inline-size: 3.5rem;
   block-size: 3.5rem;
   border-radius: 50%;
@@ -40,9 +41,36 @@ circle {
   }
 }
 
-.length {
+.tick {
+  stroke: var(--app-color-enclosure-bottom);
+  stroke-width: 2.5;
+}
+
+// The last bar before a take starts, counted down in the middle of the ring.
+.count-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-color-led-red);
+}
+
+.labels {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.length,
+.position {
   margin: 0;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   color: var(--app-color-text-muted);
+}
+
+.position {
+  color: var(--app-color-text);
 }

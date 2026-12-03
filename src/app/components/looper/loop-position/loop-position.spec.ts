@@ -73,4 +73,48 @@ describe('LoopPosition', () => {
     expect(element.querySelector('.ring')!.classList).not.toContain('is-running');
     expect(element.textContent).toContain('1.0 s loop');
   });
+
+  describe('tempo mode', () => {
+    // 120 BPM, 4/4, 4 bars at 48 kHz: 96 000-frame bars. The count-in starts at frame 1000
+    // (the fake's playback start) and the loop at 97 000.
+    beforeEach(() => {
+      localStorage.clear();
+      store.updateTempo({
+        isEnabled: true,
+        bpm: 120,
+        timeSignatureId: '4/4',
+        bars: 4,
+        isCountInEnabled: true,
+      });
+    });
+
+    afterEach(() => localStorage.clear());
+
+    it('counts down the count-in in the ring', async () => {
+      store.pressFootswitch(1, 'tap');
+      engine.currentFrame = 1000 + 30_000;
+      runFrame();
+      await fixture.whenStable();
+
+      expect(element.querySelector('.count-in')!.textContent!.trim()).toBe('3');
+      expect(element.querySelector('.ring')!.classList).not.toContain('is-running');
+      expect(element.textContent).toContain('Count-in');
+      expect(element.textContent).toContain('4 bars · 8.0 s');
+    });
+
+    it('marks each bar and shows the bar and beat while the loop plays', async () => {
+      store.pressFootswitch(1, 'tap');
+      engine
+        .getLastTake()
+        .resolve({ buffer: { length: 384_000 } as AudioBuffer, startFrame: 97_000 });
+      await fixture.whenStable();
+      engine.currentFrame = 97_000 + 96_000 + 48_000;
+      runFrame();
+      await fixture.whenStable();
+
+      expect(element.querySelectorAll('.tick')).toHaveLength(4);
+      expect(element.querySelector('.count-in')).toBeNull();
+      expect(element.textContent).toContain('Bar 2 · Beat 3');
+    });
+  });
 });

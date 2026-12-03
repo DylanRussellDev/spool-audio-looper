@@ -173,16 +173,20 @@ Sources: Google's official Angular AI context file and [Angular Tips](https://ng
 ## Folder structure
 
 ```
-src/app/
-├── components/      # all components, in subfolders by logical grouping and page
-│   └── shared/      # common reusable components
-└── resources/
-    ├── constants/   # every module-level constant, one file per domain
-    ├── interfaces/  # every interface, one file per domain
-    ├── models/      # type aliases (unions) and error classes
-    ├── pipes/
-    ├── services/
-    └── utilities/   # auth, interceptors, error handling, etc.
+src/
+├── app/
+│   ├── components/      # all components, in subfolders by logical grouping and page
+│   │   └── shared/      # common reusable components
+│   └── resources/
+│       ├── constants/   # every module-level constant, one file per domain
+│       ├── interfaces/  # every interface, one file per domain
+│       ├── models/      # type aliases (unions) and error classes
+│       ├── pipes/
+│       ├── services/
+│       └── utilities/   # auth, interceptors, error handling, etc.
+├── assets/              # static files: images, fonts, etc.
+└── styles/              # global partials shared across the site: base, variables
+                         # (tokens), layout, typography, forms
 ```
 
 - Don't repeat path segments: use `blog/post/blog-post.ts`, not `blog/blog-post/blog-post.ts`.

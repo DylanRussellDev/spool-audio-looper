@@ -24,6 +24,10 @@
   @if (shortcutKey(); as key) {
     <kbd class="keycap" aria-hidden="true">{{ key }}</kbd>
   }
+  @if (countInBeat(); as beat) {
+    <!-- Seen, not read: the status line announces the count-in and the recording start. -->
+    <span class="count-in" aria-hidden="true">{{ beat }}</span>
+  }
   @if (isSelected()) {
     <span class="selected-badge">Selected</span>
   }

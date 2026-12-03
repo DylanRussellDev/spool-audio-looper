@@ -815,6 +815,80 @@ describe('AudioEngine', () => {
     });
   });
 
+  describe('metronome', () => {
+    // 120 BPM in 4/4: a 2 s loop of one bar. currentTime is 1 s, so playback can start at
+    // frame 48 960 (with the 20 ms lookahead).
+    const grid = { bars: 1, beatsPerBar: 4, barFrames: 96_000 };
+    const masterLoop = { anchorFrame: 0, lengthFrames: 96_000, grid };
+    const getNode = (index: number) =>
+      contexts[0]!.createGain.mock.results[index]!.value as ReturnType<typeof createFakeNode>;
+    const getClickBus = () => getNode(3);
+    const getLastSource = () =>
+      contexts[0]!.createBufferSource.mock.results.at(-1)!.value as ReturnType<
+        typeof createFakeNode
+      >;
+
+    it('loops one bar of clicks in phase with the loop, on its own bus', async () => {
+      engine.setClickVolume(0.5);
+      await engine.start();
+      engine.startMetronome(masterLoop, grid);
+
+      const source = getLastSource();
+      expect(source.loop).toBe(true);
+      expect(source.buffer?.length).toBe(96_000);
+      expect(source.start).toHaveBeenCalledWith(48_960 / 48_000, 48_960 / 48_000);
+      expect(source.stop).not.toHaveBeenCalled();
+      expect(getClickBus().gain.value).toBe(0.5);
+      expect(getClickBus().connect).toHaveBeenCalledWith(contexts[0]!.destination);
+    });
+
+    it('plays a count-in from a frame until a frame', async () => {
+      await engine.start();
+      // The loop starts at 2 s; its count-in bar starts at 0.04 s from now.
+      const countInLoop = { ...masterLoop, anchorFrame: 146_000 };
+      engine.startMetronome(countInLoop, grid, 50_000, 146_000);
+
+      const source = getLastSource();
+      expect(source.start).toHaveBeenCalledWith(50_000 / 48_000, 0);
+      expect(source.stop).toHaveBeenCalledWith(146_000 / 48_000);
+    });
+
+    it('leaves a running click alone when asked for the same loop again', async () => {
+      await engine.start();
+      engine.startMetronome(masterLoop, grid);
+      engine.startMetronome(masterLoop, grid, 60_000);
+
+      expect(contexts[0]!.createBufferSource).toHaveBeenCalledOnce();
+    });
+
+    it('fades out and stops, then disconnects', async () => {
+      await engine.start();
+      engine.startMetronome(masterLoop, grid);
+      const source = getLastSource();
+
+      engine.stopMetronome();
+      expect(source.stop).toHaveBeenCalledWith(1 + 0.004);
+      source.onended?.();
+      expect(source.disconnect).toHaveBeenCalled();
+
+      engine.stopMetronome();
+      expect(source.stop).toHaveBeenCalledOnce();
+    });
+
+    it('ignores Mute all, and is safe to stop before audio starts', async () => {
+      engine.stopMetronome();
+      await engine.start();
+      engine.setClickVolume(0.8);
+      getClickBus().gain.setTargetAtTime.mockClear();
+
+      engine.setLoopsMuted(true);
+      expect(getClickBus().gain.setTargetAtTime).not.toHaveBeenCalled();
+
+      engine.setClickVolume(0.3);
+      expect(getClickBus().gain.setTargetAtTime).toHaveBeenLastCalledWith(0.3, 1, 0.01);
+    });
+  });
+
   describe('failures', () => {
     it('reports when the browser or system suspends audio, and resumes it', async () => {
       await engine.start();

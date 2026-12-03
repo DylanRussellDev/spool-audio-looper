@@ -16,6 +16,7 @@ describe('LooperStore', () => {
   const flush = () => new Promise((resolve) => setTimeout(resolve));
 
   beforeEach(() => {
+    localStorage.clear();
     engine = new FakeAudioEngine();
     takes = engine.takes;
     TestBed.configureTestingModule({
@@ -604,6 +605,268 @@ describe('LooperStore', () => {
 
       store.stopTrack(1);
       expect(store.getLoopProgress()).toBeNull();
+    });
+  });
+
+  describe('tempo mode', () => {
+    // 120 BPM in 4/4 at 48 kHz: a beat is 24 000 frames, a bar 96 000, 4 bars 384 000.
+    const BAR = 96_000;
+    const BEAT = 24_000;
+    const LOOP = 4 * BAR;
+    // The fake's playback start is the current frame + 1000, so the count-in starts there.
+    const COUNT_IN_START = 1000;
+    const LOOP_START = COUNT_IN_START + BAR;
+
+    beforeEach(() => store.updateTempo({ isEnabled: true }));
+
+    /** Taps track 1, lets the count-in run, and records the first loop. */
+    async function recordTempoLoop(): Promise<void> {
+      store.tapTrack(1);
+      engine.recordingStarted.next({ takeId: engine.getLastTake().takeId, startFrame: LOOP_START });
+      takes
+        .at(-1)!
+        .resolve({ buffer: FakeAudioEngine.createFakeAudioBuffer(LOOP), startFrame: LOOP_START });
+      await flush();
+    }
+
+    it('counts in one bar, then records exactly the set number of bars', () => {
+      store.tapTrack(1);
+
+      expect(getTrack(1).state).toBe('armed');
+      expect(engine.startRecording).toHaveBeenCalledWith(LOOP_START);
+      expect(engine.stopRecording).toHaveBeenCalledWith(1, LOOP_START + LOOP);
+      expect(store.masterLoop()).toEqual({
+        anchorFrame: LOOP_START,
+        lengthFrames: LOOP,
+        grid: { bars: 4, beatsPerBar: 4, barFrames: BAR },
+      });
+      expect(store.notice()).toBe('Count-in: track 1 records after one bar.');
+    });
+
+    it('clicks only through the count-in while Click is off', () => {
+      store.tapTrack(1);
+      const masterLoop = store.masterLoop()!;
+
+      expect(engine.startMetronome).toHaveBeenLastCalledWith(
+        masterLoop,
+        masterLoop.grid,
+        COUNT_IN_START,
+        LOOP_START,
+      );
+
+      engine.recordingStarted.next({ takeId: 1, startFrame: LOOP_START });
+      expect(getTrack(1).state).toBe('recording');
+      expect(store.notice()).toBe('Track 1 is recording.');
+      expect(engine.stopMetronome).toHaveBeenCalled();
+    });
+
+    it('goes to playing on its own when the bars are recorded', async () => {
+      await recordTempoLoop();
+
+      expect(getTrack(1).state).toBe('playing');
+      expect(engine.playTrack).toHaveBeenCalledWith(1, getTrack(1).layers, store.masterLoop());
+    });
+
+    it('records straight away with the count-in off, and plays no click', () => {
+      store.updateTempo({ isCountInEnabled: false });
+      store.tapTrack(1);
+
+      expect(engine.startRecording).toHaveBeenCalledWith(COUNT_IN_START);
+      expect(store.masterLoop()?.anchorFrame).toBe(COUNT_IN_START);
+      expect(engine.startMetronome).not.toHaveBeenCalled();
+    });
+
+    it('cancels the count-in on a double-tap', () => {
+      store.tapTrack(1);
+      store.stopTrack(1);
+
+      expect(getTrack(1).state).toBe('empty');
+      expect(store.masterLoop()).toBeNull();
+      expect(engine.cancelRecording).toHaveBeenCalledWith(1);
+      expect(engine.stopMetronome).toHaveBeenCalled();
+    });
+
+    it('queues an overdub on a tap while recording, starting as the loop closes', async () => {
+      store.tapTrack(1);
+      engine.recordingStarted.next({ takeId: 1, startFrame: LOOP_START });
+      store.tapTrack(1);
+      expect(store.notice()).toBe('Track 1 will overdub when the loop closes.');
+
+      takes[0]!.resolve({
+        buffer: FakeAudioEngine.createFakeAudioBuffer(LOOP),
+        startFrame: LOOP_START,
+      });
+      await flush();
+
+      expect(getTrack(1).state).toBe('overdubbing');
+      expect(engine.startRecording).toHaveBeenLastCalledWith(LOOP_START + LOOP, 'segment');
+    });
+
+    it('drops a queued overdub when the take is cancelled', async () => {
+      store.tapTrack(1);
+      engine.recordingStarted.next({ takeId: 1, startFrame: LOOP_START });
+      store.tapTrack(1);
+      store.stopTrack(1);
+
+      expect(getTrack(1).state).toBe('empty');
+      await recordTempoLoop();
+      expect(getTrack(1).state).toBe('playing');
+    });
+
+    it('keeps other tracks waiting while the first loop is made', () => {
+      store.tapTrack(1);
+      store.tapTrack(2);
+
+      expect(engine.startRecording).toHaveBeenCalledOnce();
+      expect(getTrack(2).state).toBe('empty');
+    });
+
+    it('with Click on, clicks from the count-in on through playback', async () => {
+      store.updateTempo({ isClickEnabled: true });
+      store.tapTrack(1);
+      const masterLoop = store.masterLoop()!;
+
+      expect(engine.startMetronome).toHaveBeenLastCalledWith(
+        masterLoop,
+        masterLoop.grid,
+        COUNT_IN_START,
+      );
+      engine.stopMetronome.mockClear();
+
+      takes[0]!.resolve({
+        buffer: FakeAudioEngine.createFakeAudioBuffer(LOOP),
+        startFrame: LOOP_START,
+      });
+      await flush();
+      expect(engine.startMetronome).toHaveBeenLastCalledWith(
+        masterLoop,
+        masterLoop.grid,
+        undefined,
+      );
+      expect(engine.stopMetronome).not.toHaveBeenCalled();
+
+      store.resetAll();
+      expect(engine.stopMetronome).toHaveBeenCalled();
+      expect(store.tempo().isClickEnabled).toBe(true);
+    });
+
+    it('stops the click when every track stops, and starts it again with the loop', async () => {
+      store.updateTempo({ isClickEnabled: true });
+      await recordTempoLoop();
+
+      store.stopTrack(1);
+      expect(engine.stopMetronome).toHaveBeenCalled();
+
+      engine.currentFrame = 500_000;
+      store.tapTrack(1);
+      expect(engine.startMetronome).toHaveBeenLastCalledWith(
+        store.masterLoop(),
+        store.masterLoop()!.grid,
+        undefined,
+      );
+      expect(store.masterLoop()?.anchorFrame).toBe(501_000);
+    });
+
+    it('counts in again when a stopped loop is recorded on from silence', async () => {
+      await recordTempoLoop();
+      store.stopTrack(1);
+
+      engine.currentFrame = 600_000;
+      store.tapTrack(2);
+
+      expect(engine.startRecording).toHaveBeenLastCalledWith(601_000 + BAR);
+      expect(store.masterLoop()).toMatchObject({ anchorFrame: 601_000 + BAR, lengthFrames: LOOP });
+    });
+
+    it('locks BPM, signature, bars and the toggle while a track holds audio', async () => {
+      store.tapTrack(1);
+      expect(store.isTempoLocked()).toBe(true);
+
+      store.updateTempo({ bpm: 90, timeSignatureId: '3/4', bars: 2, isEnabled: false });
+      store.updateTempo({ isCountInEnabled: false, clickVolume: 0.3 });
+      expect(store.tempo()).toMatchObject({
+        isEnabled: true,
+        bpm: 120,
+        timeSignatureId: '4/4',
+        bars: 4,
+        isCountInEnabled: false,
+        clickVolume: 0.3,
+      });
+      expect(engine.setClickVolume).toHaveBeenLastCalledWith(0.3);
+
+      store.resetAll();
+      expect(store.isTempoLocked()).toBe(false);
+      store.updateTempo({ bpm: 90 });
+      expect(store.tempo().bpm).toBe(90);
+    });
+
+    it('toggles the click with C, only in tempo mode', () => {
+      store.toggleClick();
+      expect(store.tempo().isClickEnabled).toBe(true);
+      expect(store.notice()).toBe('Click on.');
+
+      store.toggleClick();
+      expect(store.notice()).toBe('Click off.');
+
+      store.updateTempo({ isEnabled: false });
+      store.toggleClick();
+      expect(store.tempo().isClickEnabled).toBe(false);
+    });
+
+    describe('playhead', () => {
+      it('counts down the count-in beats before the loop has a position', () => {
+        store.tapTrack(1);
+        engine.currentFrame = COUNT_IN_START + 30_000;
+
+        expect(store.getPlayhead()).toEqual({
+          progress: null,
+          barNumber: null,
+          beatNumber: null,
+          countIn: { trackIds: [1], beatsLeft: 3 },
+        });
+
+        engine.currentFrame = LOOP_START - 1;
+        expect(store.getPlayhead().countIn?.beatsLeft).toBe(1);
+      });
+
+      it('shows the bar and beat while the loop runs', async () => {
+        await recordTempoLoop();
+        engine.currentFrame = LOOP_START + 2 * BAR + BEAT + 10;
+
+        expect(store.getPlayhead()).toEqual({
+          progress: (2 * BAR + BEAT + 10) / LOOP,
+          barNumber: 3,
+          beatNumber: 2,
+          countIn: null,
+        });
+      });
+
+      it('counts the last bar before a waiting track starts recording', async () => {
+        await recordTempoLoop();
+        engine.currentFrame = LOOP_START + LOOP + 10;
+        store.tapTrack(2);
+        const nextBoundary = LOOP_START + 2 * LOOP;
+        expect(engine.startRecording).toHaveBeenLastCalledWith(nextBoundary);
+
+        engine.currentFrame = nextBoundary - BAR - 1;
+        expect(store.getPlayhead().countIn).toBeNull();
+
+        engine.currentFrame = nextBoundary - BEAT;
+        expect(store.getPlayhead().countIn).toEqual({ trackIds: [2], beatsLeft: 1 });
+      });
+
+      it('has no bar or beat outside tempo mode', async () => {
+        store.updateTempo({ isEnabled: false });
+        await recordMasterLoop();
+        engine.currentFrame = 1000 + 12_000;
+
+        expect(store.getPlayhead()).toEqual({
+          progress: 0.25,
+          barNumber: null,
+          beatNumber: null,
+          countIn: null,
+        });
+      });
     });
   });
 });

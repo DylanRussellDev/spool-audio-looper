@@ -41,6 +41,7 @@ import {
 } from '@resources/interfaces/audio-engine';
 import { DetectedNoise } from '@resources/interfaces/noise-gate';
 import { RecorderOptions } from '@resources/interfaces/recorder-messages';
+import { LoopGrid, MetronomeVoice } from '@resources/interfaces/tempo';
 import { Layer, MasterLoop } from '@resources/interfaces/track';
 import {
   AudioEngineStatus,
@@ -56,6 +57,7 @@ import { AudioErrors } from './audio-errors';
 import { Decibels } from './decibels';
 import { LatencyCalibration } from './latency-calibration';
 import { LoopTiming } from './loop-timing';
+import { MetronomeClicks } from './metronome-clicks';
 
 /**
  * Owns everything Web Audio: the AudioContext, the recorder worklet, input routing and
@@ -65,6 +67,7 @@ import { LoopTiming } from './loop-timing';
  *   mic/interface -> source -> inputGain -> recorder worklet -> monitorGain -> speakers
  *   (the worklet meters the input, gates it, records the gated audio and outputs it)
  *   loop buffers -> part gain -> voice fade -> track volume -> loopBus -> speakers
+ *   metronome bar -> voice gain -> clickBus -> speakers (never recorded; Mute all skips it)
  */
 @Service()
 export class AudioEngine implements OnDestroy {
@@ -75,6 +78,7 @@ export class AudioEngine implements OnDestroy {
   private readonly _document = inject(DOCUMENT);
   private readonly _latencyCalibration = inject(LatencyCalibration);
   private readonly _loopTiming = inject(LoopTiming);
+  private readonly _metronomeClicks = inject(MetronomeClicks);
 
   /* --- STATE & COMPUTED VARIABLES --- */
 
@@ -168,6 +172,9 @@ export class AudioEngine implements OnDestroy {
   }
 
   private readonly _areLoopsMuted = signal(false);
+  /** One bar of clicks, kept while the grid and sample rate stay the same. */
+  private _clickBar: { key: string; buffer: AudioBuffer } | undefined;
+  private _clickVolume = 0;
   private readonly _error = signal<AudioErrorCode | null>(null);
   private readonly _gateThresholdDb = signal<number | null>(null);
   private _graph: AudioGraph | undefined;
@@ -185,6 +192,7 @@ export class AudioEngine implements OnDestroy {
   private _lastTakeId = 0;
   private readonly _latencyOffsetMs = signal(0);
   private _measurement: Measurement | undefined;
+  private _metronome: MetronomeVoice | undefined;
   private readonly _recordingStarted = new Subject<RecordingStarted>();
 
   private readonly _refreshDevicesOnChange = (): void => {
@@ -213,16 +221,17 @@ export class AudioEngine implements OnDestroy {
       take.pending?.reject(new Error('Audio engine destroyed'));
     }
     this._takeIdToTake.clear();
+    this.stopMetronome();
     this._disconnectInput();
     this._getMediaDevices()?.removeEventListener('devicechange', this._refreshDevicesOnChange);
 
     if (this._graph) {
-      const { context, inputGain, monitorGain, loopBus, recorder } = this._graph;
+      const { context, inputGain, monitorGain, loopBus, clickBus, recorder } = this._graph;
       recorder.port.onmessage = null;
       recorder.onprocessorerror = null;
       context.onstatechange = null;
       recorder.port.close();
-      for (const node of [inputGain, monitorGain, loopBus, recorder]) {
+      for (const node of [inputGain, monitorGain, loopBus, clickBus, recorder]) {
         node.disconnect();
       }
       void context.close();
@@ -575,6 +584,15 @@ export class AudioEngine implements OnDestroy {
   }
 
   /** Sets the noise gate threshold in dBFS (before the input gain), or null to turn it off. */
+  /** The metronome's level, 0..1. Mute all doesn't touch it. */
+  public setClickVolume(volume: number): void {
+    this._clickVolume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0;
+    // Measuring keeps the click muted; the new setting applies once it finishes.
+    if (this._graph && !this._measurement) {
+      this._rampGain(this._graph.clickBus, this._clickVolume);
+    }
+  }
+
   public setGateThreshold(decibels: number | null): void {
     this._gateThresholdDb.set(decibels);
     this._applyGateThreshold();
@@ -663,6 +681,52 @@ export class AudioEngine implements OnDestroy {
    * Begins a take at loop-timeline frame `startFrame` (now, or a future loop boundary)
    * and returns its id. Several takes can run at once.
    */
+  /**
+   * Plays the click in time with a tempo-mode loop, from `fromFrame` (or as soon as
+   * possible) until `untilFrame` (or until stopped). Beat 1 of every bar falls on the
+   * loop's anchor plus a whole number of bars, so it also counts the bar before the loop.
+   * Asking again for the same loop leaves the running click alone.
+   */
+  public startMetronome(
+    masterLoop: MasterLoop,
+    grid: LoopGrid,
+    fromFrame?: number,
+    untilFrame?: number,
+  ): void {
+    const key = [masterLoop.anchorFrame, grid.barFrames, grid.beatsPerBar, untilFrame].join(':');
+    if (this._metronome?.key === key) {
+      return;
+    }
+    this.stopMetronome();
+    const { context, clickBus } = this._requireGraph();
+    const earliestFrame = this.getPlaybackStartFrame();
+    const startFrame = Math.max(fromFrame ?? earliestFrame, earliestFrame);
+    if (untilFrame !== undefined && startFrame >= untilFrame) {
+      return;
+    }
+
+    const gain = context.createGain();
+    gain.connect(clickBus);
+    const source = context.createBufferSource();
+    source.buffer = this._getClickBar(context, grid);
+    source.loop = true;
+    source.connect(gain);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    const barLoop: MasterLoop = {
+      anchorFrame: masterLoop.anchorFrame,
+      lengthFrames: grid.barFrames,
+    };
+    const offsetFrames = this._loopTiming.getLoopOffsetFrames(startFrame, barLoop);
+    source.start(startFrame / context.sampleRate, offsetFrames / context.sampleRate);
+    if (untilFrame !== undefined) {
+      source.stop(untilFrame / context.sampleRate);
+    }
+    this._metronome = { key, gain, source };
+  }
+
   public startRecording(startFrame = this.getCurrentFrame(), kind: TakeKind = 'loop'): number {
     const context = this._requireGraph().context;
     return this._startTake(
@@ -670,6 +734,18 @@ export class AudioEngine implements OnDestroy {
       kind,
       this._loopTiming.toFrames(this._latencyOffsetMs() / 1000, context.sampleRate),
     );
+  }
+
+  /** Fades the click out. Safe to call when it isn't playing. */
+  public stopMetronome(): void {
+    const metronome = this._metronome;
+    this._metronome = undefined;
+    if (!metronome || !this._graph) {
+      return;
+    }
+    const now = this._graph.context.currentTime;
+    this._fadeOut(metronome.gain, now);
+    metronome.source.stop(now + FADE_SECONDS);
   }
 
   /**
@@ -749,6 +825,7 @@ export class AudioEngine implements OnDestroy {
     const graph = this._requireGraph();
     this._rampGain(graph.monitorGain, 0);
     this._rampGain(graph.loopBus, 0);
+    this._rampGain(graph.clickBus, 0);
     const measurement: Measurement = {
       takeId: this._startTake(startFrame, 'segment', 0),
       abortReason: undefined,
@@ -840,6 +917,10 @@ export class AudioEngine implements OnDestroy {
     const loopBus = context.createGain();
     loopBus.gain.value = this._getLoopBusGain();
 
+    // The metronome skips the loop bus, so Mute all leaves it playing.
+    const clickBus = context.createGain();
+    clickBus.gain.value = this._clickVolume;
+
     const { sampleRate } = context;
     const recorderOptions: RecorderOptions = {
       chunkFrames: RECORDER_CHUNK_FRAMES,
@@ -866,8 +947,9 @@ export class AudioEngine implements OnDestroy {
     recorder.connect(monitorGain);
     monitorGain.connect(context.destination);
     loopBus.connect(context.destination);
+    clickBus.connect(context.destination);
 
-    return { context, inputGain, monitorGain, loopBus, recorder };
+    return { context, inputGain, monitorGain, loopBus, clickBus, recorder };
   }
 
   /**
@@ -946,7 +1028,21 @@ export class AudioEngine implements OnDestroy {
     if (this._graph) {
       this._rampGain(this._graph.monitorGain, this._isMonitorEnabled() ? 1 : 0);
       this._rampGain(this._graph.loopBus, this._getLoopBusGain());
+      this._rampGain(this._graph.clickBus, this._clickVolume);
     }
+  }
+
+  private _getClickBar(context: AudioContext, grid: LoopGrid): AudioBuffer {
+    const key = [grid.barFrames, grid.beatsPerBar, context.sampleRate].join(':');
+    if (this._clickBar?.key !== key) {
+      const samples = this._metronomeClicks.createBarSamples(
+        grid.barFrames,
+        grid.beatsPerBar,
+        context.sampleRate,
+      );
+      this._clickBar = { key, buffer: this._createRawBuffer(context, samples, grid.barFrames) };
+    }
+    return this._clickBar.buffer;
   }
 
   private _getLoopBusGain(): number {

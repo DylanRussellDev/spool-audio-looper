@@ -1,7 +1,8 @@
 # Spool (spool-audio-looper)
 
 Spool is a browser 4-track guitar loop pedal: Angular 22, Web Audio and an AudioWorklet. Desktop
-Chrome and Edge only. Out of scope: effects, BPM, saving or exporting loops, MIDI, mobile.
+Chrome and Edge only. Out of scope: effects, tempo sync beyond the optional tempo mode,
+saving or exporting loops, MIDI, mobile.
 
 - Coding standards: `angular-context.md` (imported below; it applies in full).
 - Product spec: `looper-context.md`. Read it when working on looper behaviour.
@@ -55,23 +56,30 @@ date); repo admins can bypass. Renaming that job breaks the ruleset, so update b
     calibration, noise detection). Driven by the store; knows no looper rules.
     `audio-engine.testing.ts` holds `FakeAudioEngine` (signal-backed, `vi.fn`), with statics
     `createProvider(engine)`, `createFakeAudioBuffer()` and `createControlledTake()`.
-  - `looper-store.ts`: track state machine, master loop, layers, undo/redo, notices.
+  - `looper-store.ts`: track state machine, master loop, layers, undo/redo, notices, and
+    tempo mode (count-in, fixed-length first take, click sync, `getPlayhead()`, locking).
+  - `tempo-settings.ts`: tempo preferences (saved as JSON, every value sanitized) and
+    `createGrid(sampleRate)`. Only the store changes them (`updateTempo`), so locking holds.
+  - `playhead.ts`: one rAF loop calling `store.getPlayhead()`; the loop ring and the
+    footswitch countdowns read it. `countIn` is a computed that changes once a beat.
   - `accent-color.ts`: the accent colour (saved); sets `--app-color-accent` and
     `--app-color-accent-dim` on `:root`. Injected by `provideAppInitializer` so it applies
     before the first render.
   - `preference-storage.ts`: localStorage with try/catch.
   - Stateless helpers: `LoopTiming`, `MeterLevel`, `Decibels`, `LatencyCalibration`,
-    `AudioErrors`, `ShortcutKeys`.
+    `AudioErrors`, `ShortcutKeys`, `MetronomeClicks` (draws one bar of clicks).
 - `resources/models/recorder-messages.ts`: the typed worklet message protocol.
 - `public/worklets/recorder-processor.js`: the AudioWorklet. Meters the input, applies the
   noise gate, keeps a 1 s history ring, and records takes into pooled chunks sent as
   transferables.
 - `components/looper/`: `looper-page` (one-screen layout: header bar, stage, help line;
-  Z/Y/M/I shortcuts, Mute all), `input-panel` (the header strip: Enable audio, or device,
+  Z/Y/M/C/I shortcuts, Mute all), `input-panel` (the header strip: Enable audio, or device,
   meter, gain knob, Monitor), `alerts` (message line under the header: suspended, audio
   error, built-in mic warning), `setup-dialog` (modal `<dialog>`: noise gate and latency
   calibration), `noise-gate` (inside Setup), `footswitch` (+ `footswitch-gesture.ts`, a
-  per-instance class), `loop-position` (ring), `master-reset`, `settings-menu` (header gear,
+  per-instance class; `countInBeat` shows a countdown), `loop-position` (ring; in tempo
+  mode also bar ticks, "Bar N · Beat M" and the count-in number), `tempo-controls` (the
+  tempo row under Mute all), `master-reset`, `settings-menu` (header gear,
   native popover, accent colour).
 - `components/shared/`: `level-meter`, `toggle-switch`, `knob` (track volume and input gain;
   label projected, `max` input, `size` regular/small), `info-tip` ("i" button opening a
@@ -81,7 +89,7 @@ date); repo admins can bypass. Renaming that job breaks the ruleset, so update b
 - e2e: `e2e/support/pedal.ts` (page helper; `expectAccessible(state)` runs AXE with the
   WCAG 2.2 A/AA tags via `@axe-core/playwright`), `e2e/accessibility.spec.ts` (scans every
   screen state: before audio, track states, Mute/Master Reset armed, Setup and each info-tip,
-  measuring, settings menu, every accent colour, error/suspended/notice messages) and `e2e/support/audio-probe.ts` (init script:
+  measuring, settings menu, tempo row and count-in, every accent colour, error/suspended/notice messages) and `e2e/support/audio-probe.ts` (init script:
   records playback starts, simulates unplug and suspend, a `loopbackLatencyMs` cable, and a
   `syntheticInputDb` tone with `setInputLevel` and `getOutputPeak`). Specs import `test` and
   `expect` from `e2e/support/test.ts`, whose auto fixture fails any test during which the page
@@ -91,7 +99,9 @@ date); repo admins can bypass. Renaming that job breaks the ruleset, so update b
 
 mic → source → inputGain → recorder worklet (meter → gate → history/takes → output) →
 monitorGain → speakers. Loops: buffers → part gain → voice fade → track gain → loopBus →
-speakers. Monitoring depends on the worklet, so a worklet crash also cuts monitoring.
+speakers. Metronome: one looping bar buffer → voice gain → clickBus → speakers (skips the
+loop bus, so Mute all leaves it; it never reaches the recorder). Monitoring depends on the
+worklet, so a worklet crash also cuts monitoring.
 
 ## Behaviour decisions
 
@@ -121,18 +131,38 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
   event fires a moment after Esc. Esc during a measurement cancels it and keeps Setup open;
   closing Setup cancels any measurement. Track keys (Z/Y/M/1–4) are ignored while it's open
   (`ShortcutKeys.isShortcutKeyEvent` excludes `dialog[open]`; `isPlainKeyEvent` doesn't).
+- **Tempo mode** (spec: looper-context.md, "Tempo mode"): a tempo-mode loop is a
+  `MasterLoop` with a `grid` (bars × `barFrames`, whole frames, so bars never drift). The
+  first take is a 'cycle' take at `getPlaybackStartFrame()` (+ one bar with count-in); the
+  master loop is set before it starts, and it stops itself. Other tracks wait while it runs.
+  Recording on from silence (all stopped) counts in again and re-anchors. A tap during the
+  first take queues an overdub that starts on the loop's end frame. The click is a looping
+  one-bar buffer phased to the anchor; the engine keys it on anchor/bar/until, so the
+  store's `_syncMetronome()` (called after every state change) can repeat requests freely.
+  With Click off it plays only through the count-in (`untilFrame`). BPM, signature, bars
+  **and the Tempo toggle** lock while any track isn't Empty (a loop can't gain or lose its
+  grid). C toggles the click in tempo mode only, even before audio starts. Saved under
+  `looper.tempo`.
 - **Monitor:** off by default for built-in mics (a label heuristic).
 - **Accent colour:** green (default), teal, blue, purple, pink, yellow. No red or orange:
   they mean Recording and Overdubbing. Each passes 4.5:1 as text on `#34383d`. Saved.
+- **Logo:** the `<h1>` is the reel icon `src/assets/images/logo-icon.webp` (97×96, 9 KB:
+  twice its 48 px display height; alt "Spool"; the tab title is "Spool" too). It's made from
+  `logo-icon.png` (238×235, 147 KB), the full-size source kept for re-exports and not used
+  by the page; that PNG was cut from a dark JPG by unblending the glow into transparency.
+  WebP needs `sharp` (`resize({ height: 96 })`, `webp({ quality: 90, alphaQuality: 100 })`)
+  installed in a scratch folder, not the project. The favicon
+  (`src/assets/images/favicon.ico`, linked from `index.html`) is that icon on a transparent
+  square (16/32/48/64 px).
+- **Static files:** images and fonts go in `src/assets/` (served at `assets/…`, set up in
+  `angular.json`). Images used only by the README, such as the screenshot, go in `docs/` so
+  builds don't ship them. `public/` keeps only the AudioWorklet,
+  `worklets/recorder-processor.js`, which the engine loads by URL.
 - **Security policy:** a hand-written CSP `<meta>` in `src/index.html` (not `autoCsp`, whose
   loader Trusted Types blocks): scripts from `'self'` only, Trusted Types limited to Angular's
   `angular` and `angular#bundler` policies, `object-src 'none'`, `base-uri 'self'`,
   `form-action 'none'`. Styles allow `'unsafe-inline'` for Angular's component `<style>`
   tags. Production turns off critical-CSS inlining, whose inline script the policy blocks.
-- **Logo:** the `<h1>` is the reel icon `public/logo/logo-icon.png` (238×235, alt
-  "Spool"; the tab title is "Spool" too), cut from a dark JPG by unblending the glow into transparency. The favicon is
-  that icon on a transparent square (16/32/48/64 px). The older wordmark PNGs are still in
-  `public/logo/` but unused.
 
 ## Gotchas
 
@@ -145,6 +175,10 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 - The lockfile is npm 11 (`packageManager`); npm 10 drops its `libc` fields. Use
   `npx npm@11.16.0 install` if the local npm is older.
 
+- In e2e, metronome sources show up in `audioProbe.starts` too; tell them from track loops
+  by `bufferFrames` (one bar).
+- `core.autocrlf` is on here, so files git checks out (e.g. after a merge) can arrive CRLF
+  and fail the Prettier check; `prettier --write` them (git sees no content change).
 - The gate's hysteresis must stay smaller than detection's 6 dB margin, or noise holds the
   gate open.
 - Chrome's fake mic in e2e is a loud beep; use `syntheticInputDb` for anything
@@ -166,7 +200,7 @@ speakers. Monitoring depends on the worklet, so a worklet crash also cuts monito
 - AXE can't measure colour contrast for most pedal text (gradients, pseudo-elements, the
   footswitch overlay); it reports those as "incomplete", not as passes. Check contrast by
   hand when changing colours or backgrounds.
-- Audio settings reset on reload; only the accent colour is saved. (The old
+- Audio settings reset on reload; only the accent colour and tempo settings are saved. (The old
   `looper.inputPanelCollapsed` storage key is no longer read.)
 - No cap on the first recording's length (about 11 MB per minute).
 - The meter floor is −60 dB, so gate markers below that sit at the left edge.

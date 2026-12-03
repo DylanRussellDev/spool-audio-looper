@@ -62,6 +62,49 @@ States: Empty, Recording, Playing, Overdubbing, Stopped.
 - Per-track volume only (a knob or slider per track). No effects, reverse or half-speed in v1.
 - Optional master output volume is not required in v1.
 
+### Tempo mode (optional)
+An optional mode where the user sets a tempo, time signature and loop length in bars, with a count-in and a metronome click. With tempo mode off, everything above works exactly as before.
+
+**Settings**
+- A compact row in the controls panel next to the loop position ring, with a **Tempo** on/off toggle. Turning it on reveals the other settings.
+- **BPM:** whole numbers from 40 to 240 (number field; arrow keys step it).
+- **Time signature:** a dropdown of 2/4, 3/4, 4/4, 5/4, 6/8, 7/8 and 12/8.
+- **Beat unit:** BPM and clicks count quarter notes in /4 signatures. In 6/8 and 12/8 they count dotted quarters (2 and 4 beats per bar). 7/8 counts eighth notes (7 beats per bar).
+- **Bars:** the loop length in bars, from 1 to 32. Loop length in seconds = bars × beats per bar × 60 / BPM (with the beat unit above).
+- **Count-in:** an on/off toggle for a one-bar count-in.
+- **Click:** an on/off metronome toggle (off by default) with a small click volume knob beside it.
+- Defaults: tempo mode off, 120 BPM, 4/4, 4 bars, count-in on, click off.
+- All tempo settings (on/off, BPM, signature, bars, count-in, click, click volume) are saved in browser storage and restored on the next visit.
+
+**First recording (no loop exists yet)**
+- One tap on an empty footswitch starts the count-in if it is on; otherwise recording starts immediately.
+- Recording runs for exactly the set number of bars, then stops automatically and the track goes to Playing. No second tap is needed. This recording sets the master loop length.
+- Recording starts exactly on beat 1 after the count-in, scheduled on the audio clock (`AudioContext.currentTime`). Latency compensation still applies.
+- During the count-in, a double-tap cancels it and the track returns to Empty.
+- During the fixed-length recording:
+  - A tap queues an overdub that starts the moment the loop closes, so the track goes straight from Recording to Overdubbing.
+  - A double-tap cancels the take and the track returns to Empty.
+  - A hold clears the track as usual.
+
+**Tracks 2 to 4 (a loop already exists)**
+- Recording timing is unchanged: the track waits for the next loop boundary and records exactly one master-length cycle.
+- While the track waits, the last bar before the boundary is counted down on screen, with clicks if Click is on, so the player knows exactly when to start.
+
+**Count-in and click**
+- The count-in is both audible and visual: a click accented on beat 1, and a large beat countdown on the loop position ring and the waiting footswitch.
+- With Click on, the metronome keeps playing in time with the master loop through recording and playback. It starts at the count-in. With no loop yet, it stays silent until a footswitch is tapped.
+- The click is never recorded. Warn in the Click setting's help text that a microphone can pick it up from speakers.
+- The click has its own route to the output that bypasses the loop bus: Mute all silences the loops but not the click.
+- Screen readers: announce when the count-in starts and when recording starts, not every beat.
+
+**Locking and reset**
+- While any track holds audio, BPM, time signature and bars are locked (disabled), because they define the master loop. Count-in, Click and click volume stay adjustable.
+- Clearing every track or Master Reset unlocks them.
+- Master Reset keeps all tempo settings and stops the click until the next count-in.
+
+**Loop position ring**
+- With tempo mode on, the ring shows a tick at each bar line and the current position as text, e.g. "Bar 3 · Beat 2".
+
 ## 5. Pedal UI (hardware look)
 - Dark metal pedal enclosure look, with 4 large round footswitches in a row.
 - Each footswitch has a colored LED ring showing state: red = Recording, green = Playing, orange = Overdubbing, off or dim = Empty/Stopped.
@@ -73,11 +116,13 @@ States: Empty, Recording, Playing, Overdubbing, Stopped.
 ## 6. Keyboard controls
 - Keys 1, 2, 3, 4: the four footswitches (tap, double-tap and hold must work with the keyboard too; key-down/key-up timing for hold).
 - Z: Undo. Y: Redo.
+- C: turn the tempo mode metronome click on or off.
 - Ignore key repeat events so holding a key counts as a hold, not repeated taps.
 - Prevent shortcuts from firing when focus is in a form control such as the device dropdown.
 
 ## 7. Persistence and export
-- None in v1. Everything lives in memory and is lost on refresh. Do not add save, load or WAV export.
+- None in v1. Loops live in memory and are lost on refresh. Do not add save, load or WAV export.
+- Small preferences may be saved in browser storage: the accent colour and the tempo mode settings.
 
 ## 8. Architecture guidance
 - Put audio logic in injectable Angular services, separate from UI components. Suggested split: an audio engine service (AudioContext, worklet, routing), a looper/track service (state machine, layers, undo/redo), and UI components for the pedal, footswitch, knob and meters.
@@ -95,11 +140,12 @@ Work in stages. Stop after each milestone and wait for my review before continui
 2. Milestone 2: All 4 tracks, master loop length, boundary-quantized recording on tracks 2 to 4, double-tap stop and hold clear, Master Reset, sample-accurate sync.
 3. Milestone 3: Continuous overdub with per-track layer stacks, global undo/redo, per-track volume, latency compensation setting.
 4. Milestone 4: Pedal UI polish (LED rings, knobs, enclosure styling, loop position indicator), keyboard shortcuts, error handling.
+5. Tempo mode: the settings row, the fixed-length first recording with count-in, the metronome click, the count for waiting tracks, settings locking and saving, and the bar grid on the loop ring.
 
 At the end of each milestone, tell me: what was built, how to run and test it, and anything you were unsure about. Ask before deviating from anything in this document.
 
 ## 10. Out of scope for v1
-Effects, reverse or half-speed, tempo/BPM sync or metronome, saving, loading or exporting, MIDI footswitch support, mobile or non-Chromium browsers, backing-track file import.
+Effects, reverse or half-speed, tempo/BPM sync beyond the optional tempo mode in section 4 (no tap tempo, tempo changes within a loop, or syncing to other apps), saving, loading or exporting loops, MIDI footswitch support, mobile or non-Chromium browsers, backing-track file import.
 
 ## 11. Assumptions to confirm
 - Master length resets only when all tracks are empty.

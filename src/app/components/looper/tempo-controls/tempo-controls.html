@@ -1,0 +1,92 @@
+<app-toggle-switch
+  label="Tempo"
+  [checked]="tempo().isEnabled"
+  [disabled]="isLocked()"
+  (checkedChange)="update({ isEnabled: $event })"
+/>
+
+@if (tempo().isEnabled) {
+  <div class="fields">
+    <div class="field">
+      <label for="tempo-bpm">BPM</label>
+      <input
+        #bpmField
+        id="tempo-bpm"
+        type="number"
+        step="1"
+        [min]="minBpm"
+        [max]="maxBpm"
+        [value]="tempo().bpm"
+        [disabled]="isLocked()"
+        [attr.aria-describedby]="lockedNoteId()"
+        (change)="setBpm(bpmField)"
+      />
+    </div>
+    <div class="field">
+      <label for="tempo-signature">Time<span class="visually-hidden"> signature</span></label>
+      <select
+        #signatureField
+        id="tempo-signature"
+        [disabled]="isLocked()"
+        [attr.aria-describedby]="lockedNoteId()"
+        (change)="setTimeSignature(signatureField.value)"
+      >
+        @for (timeSignatureId of timeSignatureIds; track timeSignatureId) {
+          <option
+            [value]="timeSignatureId"
+            [selected]="timeSignatureId === tempo().timeSignatureId"
+          >
+            {{ timeSignatureId }}
+          </option>
+        }
+      </select>
+    </div>
+    <div class="field">
+      <label for="tempo-bars">Bars</label>
+      <input
+        #barsField
+        id="tempo-bars"
+        type="number"
+        step="1"
+        [min]="minBars"
+        [max]="maxBars"
+        [value]="tempo().bars"
+        [disabled]="isLocked()"
+        [attr.aria-describedby]="lockedNoteId()"
+        (change)="setBars(barsField)"
+      />
+    </div>
+  </div>
+  @if (isLocked()) {
+    <p id="tempo-locked-note" class="locked-note">{{ lockedNote }}</p>
+  }
+
+  <div class="switches">
+    <app-toggle-switch
+      label="Count-in"
+      [checked]="tempo().isCountInEnabled"
+      (checkedChange)="update({ isCountInEnabled: $event })"
+    />
+    <div class="click">
+      <app-toggle-switch
+        label="Click"
+        [checked]="tempo().isClickEnabled"
+        (checkedChange)="update({ isClickEnabled: $event })"
+      />
+      <kbd aria-hidden="true">C</kbd>
+      <app-info-tip tipId="click-help" label="About the click">
+        A metronome in time with the loop, from the count-in on. It's never recorded, but a
+        microphone near your speakers can pick it up: use headphones or turn it down. Mute all
+        doesn't silence it.
+      </app-info-tip>
+    </div>
+    <app-knob
+      inputId="click-volume"
+      size="small"
+      [value]="tempo().clickVolume"
+      (valueChange)="update({ clickVolume: $event })"
+    >
+      Click volume
+    </app-knob>
+  </div>
+}

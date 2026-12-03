@@ -1,5 +1,7 @@
 import { TrackState, TrackTakeKind } from '@resources/models/track';
 
+import { LoopGrid } from './tempo';
+
 /** One record or overdub pass. Playback sums a track's layers. */
 export interface Layer {
   layerId: number;
@@ -20,11 +22,22 @@ export interface MasterLoop {
   /** Frame where a loop cycle started; all playback is phased against it. */
   anchorFrame: number;
   lengthFrames: number;
+  /** Set when the loop was made in tempo mode: its bars, for the click and the ring. */
+  grid?: LoopGrid;
 }
 
 export interface TrackTake {
   takeId: number;
   kind: TrackTakeKind;
+  /** Loop-timeline frame a cycle take starts on, for the count before it. */
+  startFrame?: number;
+}
+
+/** A tempo-mode count-in before the take that starts the loop. */
+export interface PendingCountIn {
+  takeId: number;
+  startFrame: number;
+  endFrame: number;
 }
 
 /**
