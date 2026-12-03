@@ -1,9 +1,13 @@
+import AxeBuilder from '@axe-core/playwright';
 import { Locator, Page, expect } from '@playwright/test';
 
 import { AudioProbeOptions, ScheduledStart, installAudioProbe } from './audio-probe';
 
 export type FootswitchState =
   'empty' | 'armed' | 'recording' | 'playing' | 'overdubbing' | 'stopped';
+
+// The bar angular-context.md sets: WCAG 2.2 levels A and AA.
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 // Longer than the app's 1 s hold threshold.
 const HOLD_MS = 1200;
@@ -158,6 +162,21 @@ export class Pedal {
     await this.tap(trackId);
     await this.expectState(trackId, 'playing');
     await this.page.waitForTimeout(DOUBLE_TAP_GAP_MS);
+  }
+
+  /**
+   * Runs AXE on the page as it is now. Fails if anything misses WCAG 2.2 AA, listing each
+   * broken rule with the elements that broke it. `state` names the scan in the report.
+   */
+  async expectAccessible(state: string): Promise<void> {
+    const results = await new AxeBuilder({ page: this.page }).withTags(WCAG_TAGS).analyze();
+    const violations = results.violations.map((violation) => {
+      const nodes = violation.nodes.map(
+        (node) => `  ${node.target.join(' ')}\n    ${node.failureSummary ?? ''}`,
+      );
+      return `${violation.id} (${violation.impact ?? 'unknown'}): ${violation.help}\n${nodes.join('\n')}`;
+    });
+    expect(violations, `Accessibility violations: ${state}`).toEqual([]);
   }
 
   async getStarts(): Promise<ScheduledStart[]> {
